@@ -35,7 +35,11 @@ export default async function handleAction(nextRequest, nextResponse) {
     // Dedicated GET proxy path for account-setup shell/tar installers used by
     // local terminal commands shown in the UI.
     const normalizedEndpoint = normalizeEndpoint(endpoint);
-    if (!normalizedEndpoint.startsWith("/2022-09-01-00/account-setup/")) {
+    // Reject dot-segments and encoded separators so the prefix check can't be escaped
+    const hasTraversal =
+      /%2e|%2f|%5c|\\/i.test(normalizedEndpoint) ||
+      normalizedEndpoint.split("/").some((segment) => segment === "." || segment === "..");
+    if (hasTraversal || !normalizedEndpoint.startsWith("/2022-09-01-00/account-setup/")) {
       return nextResponse.status(405).json({ message: "Method not allowed" });
     }
 

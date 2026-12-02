@@ -381,10 +381,17 @@ const ConfigureVPCsStep: React.FC<ConfigureVPCsStepProps> = ({
                 Enable Private Connectivity
               </Text>
               <Text size="xsmall" weight="regular" color="#535862">
-                Private Link is {privateConnectivityEnabled ? "enabled" : "disabled"} -{" "}
-                <StyledLink href="https://docs.omnistrate.com/operate-guides/byoc-cloud-accounts/#imported-vpc-requirements-for-byoc-privatelink">
-                  View VPC configuration instructions for Private Link
-                </StyledLink>
+                Private Link is {privateConnectivityEnabled ? "enabled" : "disabled"}
+                {/* The VPC requirements doc only covers AWS PrivateLink */}
+                {cloudProvider === "aws" && (
+                  <>
+                    {" "}
+                    -{" "}
+                    <StyledLink href="https://docs.omnistrate.com/operate-guides/byoc-cloud-accounts/#imported-vpc-requirements-for-byoc-privatelink">
+                      View VPC configuration instructions for Private Link
+                    </StyledLink>
+                  </>
+                )}
               </Text>
             </Stack>
           </Stack>

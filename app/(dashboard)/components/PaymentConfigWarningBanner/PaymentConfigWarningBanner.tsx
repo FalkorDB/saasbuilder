@@ -3,6 +3,7 @@
 import { FC } from "react";
 import Link from "next/link";
 import { Box, useTheme } from "@mui/material";
+import useBillingStatus from "app/(dashboard)/billing/hooks/useBillingStatus";
 import useInstances from "app/(dashboard)/instances/hooks/useInstances";
 
 import AlertTriangle from "src/components/Icons/AlertTriangle/AlertTriangle";
@@ -13,9 +14,12 @@ import { colors } from "src/themeConfig";
 const PaymentConfigWarningBanner: FC = () => {
   const { subscriptionsObj, isSubscriptionsPending } = useGlobalData();
   const { isPending: isInstancesPending, data: instances } = useInstances();
+  const billingStatusQuery = useBillingStatus();
   const theme = useTheme();
 
   if (isInstancesPending || isSubscriptionsPending) return null;
+  // Payment methods only matter when consumption billing is on for this tenant
+  if (!billingStatusQuery.data?.enabled) return null;
 
   const subscriptionIds = new Set(
     instances?.flatMap((instance) => {

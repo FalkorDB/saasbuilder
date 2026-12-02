@@ -18,7 +18,9 @@ import { Text } from "src/components/Typography/Typography";
 import { signupPageTestIds } from "src/constants/testIds/signup-page";
 import useSnackbar from "src/hooks/useSnackbar";
 import { useProviderOrgDetails } from "src/providers/ProviderOrgDetailsProvider";
+import { getReCaptchaToken } from "src/utils/getReCaptchaToken";
 import { isPasswordSameAsEmail, passwordMatchesEmailText, passwordRegex, passwordText } from "src/utils/passwordRegex";
+import { safeDecodeURIComponent } from "src/utils/safeDecodeURIComponent";
 import DisplayHeading from "components/NonDashboardComponents/DisplayHeading";
 import FieldLabel from "components/NonDashboardComponents/FormElementsV2/FieldLabel";
 import SubmitButton from "components/NonDashboardComponents/FormElementsV2/SubmitButton";
@@ -41,7 +43,7 @@ const signupValidationSchema = Yup.object({
   confirmPassword: Yup.string()
     .required("Re-enter your password")
     .oneOf([Yup.ref("password"), null], "Passwords must match"),
-  legalcompanyname: Yup.string().required("Company name is required"),
+  legalCompanyName: Yup.string().required("Company name is required"),
 });
 
 const SignupPage = (props) => {
@@ -57,7 +59,6 @@ const SignupPage = (props) => {
 
   const [showSuccess, setShowSuccess] = useState(false);
   const [isScriptLoaded, setIsScriptLoaded] = useState(false);
-  const [hasCaptchaErrored, setHasCaptchaErrored] = useState(false);
   const [formStep, setFormStep] = useState<"email-input" | "complete-form">(email ? "complete-form" : "email-input");
 
   const snackbar = useSnackbar();
@@ -84,11 +85,8 @@ const SignupPage = (props) => {
   async function handleFormSubmit(values) {
     const data: any = {};
 
-    if (reCaptchaRef.current && !hasCaptchaErrored) {
-      const token = await reCaptchaRef.current.executeAsync();
-      reCaptchaRef.current.reset();
-      data["reCaptchaToken"] = token;
-    }
+    const token = await getReCaptchaToken(reCaptchaRef.current);
+    if (token) data["reCaptchaToken"] = token;
 
     const fieldsToSkipTrim = ["password", "confirmPassword"];
     for (const key in values) {
@@ -116,9 +114,9 @@ const SignupPage = (props) => {
       email: "",
       password: "",
       confirmPassword: "",
-      legalcompanyname: "",
-      companydescription: "",
-      companyurl: "",
+      legalCompanyName: "",
+      companyDescription: "",
+      companyUrl: "",
       userSource: "",
     },
     enableReinitialize: true,
@@ -140,13 +138,13 @@ const SignupPage = (props) => {
     const updatedValues: any = {};
 
     if (org) {
-      updatedValues.legalcompanyname = decodeURIComponent(org).trim();
+      updatedValues.legalCompanyName = safeDecodeURIComponent(org).trim();
     }
     if (orgUrl) {
-      updatedValues.companyurl = decodeURIComponent(orgUrl).trim();
+      updatedValues.companyUrl = safeDecodeURIComponent(orgUrl).trim();
     }
     if (email) {
-      updatedValues.email = decodeURIComponent(email).trim();
+      updatedValues.email = safeDecodeURIComponent(email).trim();
     }
     if (userSource) {
       updatedValues.userSource = userSource.trim();
@@ -162,7 +160,7 @@ const SignupPage = (props) => {
     }));
 
     if (org && orgUrl && email) {
-      const readOnlyFields = ["legalcompanyname", "companyurl", "email"];
+      const readOnlyFields = ["legalCompanyName", "companyUrl", "email"];
 
       readOnlyFields.forEach((fieldName) => {
         const field = document.querySelector(`[name=${fieldName}]`);
@@ -302,7 +300,8 @@ const SignupPage = (props) => {
               setIsScriptLoaded(true);
             }}
             onErrored={() => {
-              setHasCaptchaErrored(true);
+              // Enable submit anyway so the server can decide whether a token is required
+              setIsScriptLoaded(true);
             }}
           />
         )}

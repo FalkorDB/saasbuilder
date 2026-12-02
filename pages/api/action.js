@@ -95,12 +95,12 @@ export default async function handleAction(nextRequest, nextResponse) {
         // Extract client IP from X-Forwarded-For header
         // xForwardedForHeader has multiple IPs in the format <client>, <proxy1>, <proxy2>
         // Get the first IP (client IP)
-        const xForwardedForHeader = nextRequest.get("X-Forwarded-For") || "";
+        const xForwardedForHeader = nextRequest.headers["x-forwarded-for"] || "";
         const clientIP = xForwardedForHeader.split(",").shift().trim();
         const saasBuilderIP = process.env.POD_IP || "";
 
         // Build custom User-Agent: customer-portal/<version> (<original-user-agent>)
-        const originalUserAgent = nextRequest.get("User-Agent") || "";
+        const originalUserAgent = nextRequest.headers["user-agent"] || "";
         const customUserAgent = `customer-portal/${appVersion} (${originalUserAgent})`;
 
         // Read auth token from httpOnly cookie (primary)
@@ -112,13 +112,16 @@ export default async function handleAction(nextRequest, nextResponse) {
             ? nextRequest.headers.authorization
             : undefined;
 
+        // Non-protected endpoints (e.g. /validate-token) do not require auth
+        const isNonProtected = checkIsNonProtectedEndpoint(normalizedEndpoint);
+
         // No auth token → return 401 so client-side refresh logic triggers
         // (without this, the backend returns 400 "token is missing" which
         // the client doesn't treat as an auth failure).
         // Skip for non-protected endpoints (e.g. /change-password, /reset-password,
         // /signin, /signup) which are used by unauthenticated users and so will
         // never have an auth cookie.
-        if (!authorization && !checkIsNonProtectedEndpoint(endpoint)) {
+        if (!authorization && !isNonProtected) {
           return nextResponse.status(401).json({ message: "Not authenticated" });
         }
 
@@ -187,18 +190,17 @@ export default async function handleAction(nextRequest, nextResponse) {
 
           // Send response data
           if (responseData) {
-            nextResponse.send(responseData);
+            return nextResponse.send(responseData);
           } else {
-            nextResponse.send();
+            return nextResponse.send();
           }
-          return;
         }
       } catch (error) {
         console.error("Action Route error", errorSummary(error));
-        const errorCode = error?.status || 500;
-        const errorMessage = error?.message || defaultErrorMessage;
+        // Thrown errors (network, parsing) can carry internal detail, so the client only gets the generic message
+        const errorCode = Number.isInteger(error?.status) && error.status >= 400 ? error.status : 500;
         return nextResponse.status(errorCode).send({
-          message: errorMessage,
+          message: defaultErrorMessage,
         });
       }
     }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useSelector } from "react-redux";
 import { Box } from "@mui/material";
 import FullScreenDrawer from "app/(dashboard)/components/FullScreenDrawer/FullScreenDrawer";
 import { canTakeFinalSnapshotBeforeDeletion } from "app/(dashboard)/instance-snapshots/utils";
@@ -25,6 +26,7 @@ import { ResourceInstance as DescribeResourceInstanceResponse } from "src/types/
 import { ServiceOffering } from "src/types/serviceOffering";
 import { Subscription } from "src/types/subscription";
 import { getInstancesRoute } from "src/utils/routes";
+import { selectUserrootData } from "src/slices/userDataSlice";
 
 import { getCustomWorkflowOperations } from "../customWorkflow";
 import useInstancesDescribe from "../hooks/useInstancesDescribe";
@@ -32,6 +34,9 @@ import { Overlay } from "../page";
 import { getMainResourceFromInstance } from "../utils";
 
 import CustomWorkflowForm from "./CustomWorkflowForm";
+import DeletionReasonDialog from "./DeletionReasonDialog";
+
+const DELETION_REASON_TIMEOUT_MS = 8000;
 import InstanceForm from "./InstanceForm";
 import SnapshotBeforeDeletionConfirmation from "./SnapshotBeforeDeletionConfirmation";
 
@@ -111,6 +116,7 @@ const InstanceDialogs: React.FC<InstanceDialogsProps> = ({
   refetchData,
 }) => {
   const router = useRouter();
+  const userData = useSelector(selectUserrootData);
   const [createInstanceModalData, setCreateInstanceModalData] = useState<CreateInstanceModalData | null>(null);
   const [takeFinalSnapshot, setTakeFinalSnapshot] = useState(true);
   const snapshotBeforeDeletionEnabled = Boolean(instance?.snapshotBeforeDeletionEnabled);
@@ -119,6 +125,48 @@ const InstanceDialogs: React.FC<InstanceDialogsProps> = ({
     instance?.status
   );
   const snackbar = useSnackbar();
+  const [isDeletionReasonLoading, setIsDeletionReasonLoading] = useState(false);
+  const [deletionReasonProvided, setDeletionReasonProvided] = useState(false);
+
+  // Intercept the delete dialog to ask for a deletion reason first
+  const isDeleteDialogRequested = isOverlayOpen && overlayType === "delete-dialog";
+  const showDeletionReasonDialog = isDeleteDialogRequested && !deletionReasonProvided;
+  const showDeleteConfirmDialog = isDeleteDialogRequested && deletionReasonProvided;
+
+  const handleDeletionReasonClose = () => {
+    // Closing mid-request would let the pending confirm mark the reason as provided,
+    // so the next delete would skip the reason prompt
+    if (isDeletionReasonLoading) return;
+    setDeletionReasonProvided(false);
+    setIsOverlayOpen(false);
+  };
+
+  const handleDeletionReasonConfirm = async (reason: string) => {
+    setIsDeletionReasonLoading(true);
+    try {
+      await fetch("/api/instance-deletion-reason", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // Fail open: a slow or hung webhook must never block the deletion flow
+        signal: AbortSignal.timeout(DELETION_REASON_TIMEOUT_MS),
+        body: JSON.stringify({
+          instanceId: instance?.id,
+          reason,
+          userId: userData?.id,
+        }),
+      });
+    } catch {
+      // Silently ignore webhook errors — deletion should proceed regardless
+    } finally {
+      setIsDeletionReasonLoading(false);
+    }
+    setDeletionReasonProvided(true);
+  };
+
+  const handleDeleteConfirmClose = () => {
+    setDeletionReasonProvided(false);
+    setIsOverlayOpen(false);
+  };
 
   // Resource of the Selected Instance
   const selectedResource = useMemo(() => {
@@ -179,6 +227,7 @@ const InstanceDialogs: React.FC<InstanceDialogsProps> = ({
         refetchData();
         setIsOverlayOpen(false);
         setTakeFinalSnapshot(true);
+        setDeletionReasonProvided(false);
 
         snackbar.showSuccess("Deleting deployment instance...");
 
@@ -279,10 +328,22 @@ const InstanceDialogs: React.FC<InstanceDialogsProps> = ({
         setSelectedRows={setSelectedRows}
       />
 
+      <DeletionReasonDialog
+        open={showDeletionReasonDialog}
+        onClose={handleDeletionReasonClose}
+        onConfirm={handleDeletionReasonConfirm}
+        instanceId={instance?.id}
+        isLoading={isDeletionReasonLoading}
+      />
+
       <TextConfirmationDialog
         maxWidth={overlayType === "delete-dialog" && showSnapshotBeforeDeleteOption ? "595px" : "521px"}
-        open={isOverlayOpen && Object.keys(DIALOG_DATA).includes(overlayType)}
-        handleClose={() => setIsOverlayOpen(false)}
+        open={
+          overlayType === "delete-dialog"
+            ? showDeleteConfirmDialog
+            : isOverlayOpen && Object.keys(DIALOG_DATA).includes(overlayType)
+        }
+        handleClose={overlayType === "delete-dialog" ? handleDeleteConfirmClose : () => setIsOverlayOpen(false)}
         onConfirm={async () => {
           if (!instance) snackbar.showError("No instance selected");
           if (!serviceOffering) {

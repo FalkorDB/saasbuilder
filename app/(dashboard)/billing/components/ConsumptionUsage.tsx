@@ -1,4 +1,4 @@
-import { FC, useCallback, useMemo, useState } from "react";
+import { FC, ReactNode, useCallback, useMemo, useState } from "react";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import { Collapse } from "@mui/material";
@@ -28,10 +28,12 @@ type ConsumptionUsageProps = {
   // consumptionUsagePerDayData: ConsumptionUsagePerDay | undefined;
   consumptionUsageData: ConsumptionUsageData | undefined;
   productTierCustomMetricsData: ProductTierCustomMetricsResponse | undefined;
+  // Replaces the per-subscription breakdown table (e.g. with the Flexprice usage breakdown)
+  renderUsageBreakdown?: (isOpen: boolean) => ReactNode;
 };
 
 const ConsumptionUsage: FC<ConsumptionUsageProps> = (props) => {
-  const { consumptionUsageData, productTierCustomMetricsData } = props;
+  const { consumptionUsageData, productTierCustomMetricsData, renderUsageBreakdown } = props;
   const [showUsageBreakdown, setShowUsageBreakdown] = useState(false);
   const [showAdditionalMetrics, setShowAdditionalMetrics] = useState(false);
   const [fixedMetricInlineOverflow, setFixedMetricInlineOverflow] = useState<Record<string, boolean>>({});
@@ -68,7 +70,8 @@ const ConsumptionUsage: FC<ConsumptionUsageProps> = (props) => {
     isFetched: isSubscriptionUsageFetched,
     isPending: isSubscriptionsUsagePending,
   } = useMultiSubscriptionUsage({
-    subscriptionIds,
+    // The per-subscription table isn't shown when it's replaced, so skip its requests
+    subscriptionIds: renderUsageBreakdown ? [] : subscriptionIds,
   });
 
   const configuredMetricNamesByProductTierId = useMemo(() => {
@@ -190,13 +193,17 @@ const ConsumptionUsage: FC<ConsumptionUsageProps> = (props) => {
         )}
       </div>
       <Collapse in={showUsageBreakdown}>
-        <SubscriptionUsageTable
-          rows={rows}
-          isSubscriptionsUsagePending={isSubscriptionsUsagePending}
-          additionalMetricFields={additionalMetricFields}
-          configuredMetricNamesByProductTierId={configuredMetricNamesByProductTierId}
-          showAdditionalMetrics={showAdditionalMetrics}
-        />
+        {renderUsageBreakdown ? (
+          renderUsageBreakdown(showUsageBreakdown)
+        ) : (
+          <SubscriptionUsageTable
+            rows={rows}
+            isSubscriptionsUsagePending={isSubscriptionsUsagePending}
+            additionalMetricFields={additionalMetricFields}
+            configuredMetricNamesByProductTierId={configuredMetricNamesByProductTierId}
+            showAdditionalMetrics={showAdditionalMetrics}
+          />
+        )}
       </Collapse>
     </div>
   );

@@ -32,12 +32,14 @@ import PageTitle from "../components/Layout/PageTitle";
 
 import BillingProviderTabs from "./components/BillingProviderTabs";
 import ConsumptionUsage from "./components/ConsumptionUsage";
+import FlexpriceUsageBreakdown from "./components/FlexpriceUsageBreakdown";
 import InvoicesTable from "./components/InvoicesTable";
 import StripeDefaultPaymentMethodSummary from "./components/StripeDefaultPaymentMethodSummary";
 import useBillingDetails from "./hooks/useBillingDetails";
 import useBillingStatus from "./hooks/useBillingStatus";
 import useConsumptionInvoices from "./hooks/useConsumptionInvoices";
 import useConsumptionUsage from "./hooks/useConsumptionUsage";
+import { useFlexpriceStatus } from "./hooks/useFlexprice";
 import getBillingDetailsErrorMessage from "./utils/getBillingDetailsErrorMessage";
 
 const BillingPage = () => {
@@ -49,8 +51,13 @@ const BillingPage = () => {
   const previousPaymentConfiguredRef = useRef<boolean | undefined>(undefined);
 
   const billingStatusQuery = useBillingStatus();
+  const flexpriceStatusQuery = useFlexpriceStatus();
 
-  const isBillingEnabled = Boolean(billingStatusQuery.data?.enabled);
+  // Flexprice only replaces the usage breakdown, with usage loaded from Flexprice
+  const isFlexpriceEnabled = Boolean(flexpriceStatusQuery.data?.enabled);
+  // Wait for the Flexprice status, so the usage section knows which breakdown to show
+  const isBillingDataEnabled = flexpriceStatusQuery.isSuccess;
+  const isBillingEnabled = Boolean(billingStatusQuery.data?.enabled) && isBillingDataEnabled;
 
   const {
     isPending: isBillingDetailsPending,
@@ -58,7 +65,10 @@ const BillingPage = () => {
     error: billingDetailsError,
     refetch: refetchBillingDetails,
   } = useBillingDetails(isBillingEnabled);
-  const { data: consumptionUsageData, isPending: isConsumptionDataPending } = useConsumptionUsage();
+  const { data: consumptionUsageData, isPending: isConsumptionDataPending } = useConsumptionUsage(
+    {},
+    isBillingDataEnabled
+  );
   const selectedProvider = getSelectedBillingProvider(billingDetails?.billingProviders, userSelectedProvider);
   const selectedBillingProvider = selectedProvider?.type || "";
   const isStripe = isBillingEnabled && selectedProvider?.type === "STRIPE";
@@ -116,11 +126,47 @@ const BillingPage = () => {
     setIsStripePaymentMethodsEmpty(isEmpty);
   }, []);
 
+  if (flexpriceStatusQuery.isPending) return <LoadingSpinner />;
+
+  if (flexpriceStatusQuery.isError) {
+    return (
+      <div>
+        <AccountManagementHeader userName={selectUser?.name} userEmail={selectUser?.email} />
+        <PageContainer>
+          <PageTitle icon={BillingIcon} className="mb-6">
+            Billing & Invoices
+          </PageTitle>
+          <Stack p={3} pt="200px" gap="24px" alignItems="center" justifyContent="center">
+            {/*@ts-ignore */}
+            <DisplayText size="xsmall" sx={{ textAlign: "center" }}>
+              Something went wrong while loading billing details. Please retry
+            </DisplayText>
+            <Button
+              variant="contained"
+              onClick={() => flexpriceStatusQuery.refetch()}
+              disabled={flexpriceStatusQuery.isFetching}
+            >
+              Retry
+            </Button>
+          </Stack>
+        </PageContainer>
+      </div>
+    );
+  }
+
   const balanceDueLink = selectedProvider?.balanceDueLink;
   const safePaymentURL = getSafeExternalURL(paymentURL);
   const safeBalanceDueLink = getSafeExternalURL(balanceDueLink);
   const safePaymentInfoPortalURL = getSafeExternalURL(billingDetails?.paymentInfoPortalURL);
   const payNowLink = isStripe ? safePaymentURL : isMarketplace ? undefined : safeBalanceDueLink;
+
+  const consumptionUsage = (
+    <ConsumptionUsage
+      consumptionUsageData={consumptionUsageData}
+      productTierCustomMetricsData={productTierCustomMetricsData}
+      renderUsageBreakdown={isFlexpriceEnabled ? (isOpen) => <FlexpriceUsageBreakdown isOpen={isOpen} /> : undefined}
+    />
+  );
 
   return (
     <div>
@@ -133,25 +179,26 @@ const BillingPage = () => {
         {isLoading ? (
           <LoadingSpinner />
         ) : error ? (
-          <Stack p={3} pt="200px" alignItems="center" justifyContent="center">
-            <DisplayText
-              // @ts-ignore
-              size="xsmall"
-              sx={{
-                wordBreak: "break-word",
-                textAlign: "center",
-                maxWidth: 900,
-              }}
-            >
-              {errorDisplayText}
-            </DisplayText>
-          </Stack>
+          <>
+            {/* The Flexprice usage breakdown doesn't depend on billing details, so keep it reachable */}
+            {isFlexpriceEnabled && consumptionUsage}
+            <Stack p={3} pt={isFlexpriceEnabled ? "48px" : "200px"} alignItems="center" justifyContent="center">
+              <DisplayText
+                // @ts-ignore
+                size="xsmall"
+                sx={{
+                  wordBreak: "break-word",
+                  textAlign: "center",
+                  maxWidth: 900,
+                }}
+              >
+                {errorDisplayText}
+              </DisplayText>
+            </Stack>
+          </>
         ) : (
           <>
-            <ConsumptionUsage
-              consumptionUsageData={consumptionUsageData}
-              productTierCustomMetricsData={productTierCustomMetricsData}
-            />
+            {consumptionUsage}
 
             {billingDetails && billingDetails?.billingProviders && billingDetails?.billingProviders?.length > 0 && (
               <div className="mt-6 pb-2 border-b border-gray-200">

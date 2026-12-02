@@ -8,7 +8,7 @@ import Footer from "src/components/NonDashboardComponents/Footer";
 import { authLayoutTestIds } from "src/constants/testIds/auth-layout";
 import useEnvironmentType from "src/hooks/useEnvironmentType";
 
-import MainImg from "public/assets/images/non-dashboard/signin-main.svg";
+import MainImg from "public/assets/images/non-dashboard/signin-main.webp";
 
 import NonProdPortalBanner from "./signin/components/NonProdPortalBanner";
 

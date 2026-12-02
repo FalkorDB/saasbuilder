@@ -42,6 +42,7 @@ import {
   getSubscriptionDeploymentOffering,
   getSubscriptionDeploymentValues,
 } from "../utils";
+import { filterInstanceTypesByProvider, sortInstanceTypes } from "../utils/instanceTypeUtils";
 import { isExistingVpcSupported } from "../vpcCapabilities";
 
 import {
@@ -210,394 +211,471 @@ const InstanceForm = ({
     validateOnBlur: true,
     validateOnChange: true,
     onSubmit: async (submittedValues) => {
-      const subscription = subscriptionsObj[submittedValues.subscriptionId];
-      const values =
-        formMode === "create" && subscription?.allowedDeploymentLocations?.length
-          ? getSubscriptionDeploymentValues(
-              submittedValues,
-              getSubscriptionDeploymentOffering(
-                serviceOfferingsObj[submittedValues.serviceId]?.[submittedValues.servicePlanId],
-                subscription
+      try {
+        // Clean up requestParams cloud_provider_native_network_id before submitting
+        if ((submittedValues.requestParams as any)?.cloud_provider_native_network_id === "") {
+          delete (submittedValues.requestParams as any)?.cloud_provider_native_network_id;
+        }
+
+        const subscription = subscriptionsObj[submittedValues.subscriptionId];
+        const values =
+          formMode === "create" && subscription?.allowedDeploymentLocations?.length
+            ? getSubscriptionDeploymentValues(
+                submittedValues,
+                getSubscriptionDeploymentOffering(
+                  serviceOfferingsObj[submittedValues.serviceId]?.[submittedValues.servicePlanId],
+                  subscription
+                )
               )
-            )
-          : submittedValues;
-      const offering = serviceOfferingsObj[values.serviceId]?.[values.servicePlanId];
+            : submittedValues;
+        const offering = serviceOfferingsObj[values.serviceId]?.[values.servicePlanId];
 
-      // Determine if we should use version set resources or service offering resources
-      // Check for VERSION_SET_OVERRIDE feature with CUSTOMER scope in productTierFeatures
-      const allowCustomerVersionOverride =
-        offering?.productTierFeatures?.some(
-          (feature) => feature.feature === "VERSION_SET_OVERRIDE" && feature.scope === "CUSTOMER"
-        ) || false;
+        // Determine if we should use version set resources or service offering resources
+        // Check for VERSION_SET_OVERRIDE feature with CUSTOMER scope in productTierFeatures
+        const allowCustomerVersionOverride =
+          offering?.productTierFeatures?.some(
+            (feature) => feature.feature === "VERSION_SET_OVERRIDE" && feature.scope === "CUSTOMER"
+          ) || false;
 
-      let resourceKey = "";
+        let resourceKey = "";
 
-      if (allowCustomerVersionOverride && values.productTierVersion) {
-        // Get resource from the selected version set
-        const selectedVersionSet = customerVersionSets.find(
-          (versionSet) => versionSet.version === values.productTierVersion
-        );
-        const selectedVersionSetResource = selectedVersionSet?.resources?.find(
-          (resource) => resource.id === values.resourceId
-        );
-        // For version set resources, use the resource id as the key
-        resourceKey = selectedVersionSetResource?.urlKey || "";
-      } else {
-        // Get resource from service offering
-        const selectedOfferingResource = offering?.resourceParameters.find(
-          (resource) => resource.resourceId === values.resourceId
-        );
-        // For service offering resources, use the urlKey
-        resourceKey = selectedOfferingResource?.urlKey || "";
-      }
+        if (allowCustomerVersionOverride && values.productTierVersion) {
+          // Get resource from the selected version set
+          const selectedVersionSet = customerVersionSets.find(
+            (versionSet) => versionSet.version === values.productTierVersion
+          );
+          const selectedVersionSetResource = selectedVersionSet?.resources?.find(
+            (resource) => resource.id === values.resourceId
+          );
+          // For version set resources, use the resource id as the key
+          resourceKey = selectedVersionSetResource?.urlKey || "";
+        } else {
+          // Get resource from service offering
+          const selectedOfferingResource = offering?.resourceParameters.find(
+            (resource) => resource.resourceId === values.resourceId
+          );
+          // For service offering resources, use the urlKey
+          resourceKey = selectedOfferingResource?.urlKey || "";
+        }
 
-      const data: any = {
-        ...cloneDeep(values),
-      };
+        const data: any = {
+          ...cloneDeep(values),
+        };
 
-      // Trim string values in requestParams (excluding password-type fields)
-      if (data.requestParams && typeof data.requestParams === "object") {
-        // eslint-disable-next-line no-use-before-define
-        const allSchemaParams = resourceSchemaData?.apis?.flatMap((api) => api.inputParameters || []) || [];
-        for (const key in data.requestParams) {
-          if (typeof data.requestParams[key] === "string") {
-            const schemaParam = allSchemaParams.find((p) => p.key === key);
-            if (!schemaParam || schemaParam.type?.toLowerCase() !== "password") {
-              data.requestParams[key] = data.requestParams[key].trim();
+        // Trim string values in requestParams (excluding password-type fields)
+        if (data.requestParams && typeof data.requestParams === "object") {
+          // eslint-disable-next-line no-use-before-define
+          const allSchemaParams = resourceSchemaData?.apis?.flatMap((api) => api.inputParameters || []) || [];
+          for (const key in data.requestParams) {
+            if (typeof data.requestParams[key] === "string") {
+              const schemaParam = allSchemaParams.find((p) => p.key === key);
+              if (!schemaParam || schemaParam.type?.toLowerCase() !== "password") {
+                data.requestParams[key] = data.requestParams[key].trim();
+              }
             }
           }
         }
-      }
 
-      // Trim customTags key/value
-      if (Array.isArray(data.customTags)) {
-        data.customTags = data.customTags.map((tag: { key: string; value: string }) => ({
-          ...tag,
-          key: typeof tag.key === "string" ? tag.key.trim() : tag.key,
-          value: typeof tag.value === "string" ? tag.value.trim() : tag.value,
-        }));
-      }
+        // Trim customTags key/value
+        if (Array.isArray(data.customTags)) {
+          data.customTags = data.customTags.map((tag: { key: string; value: string }) => ({
+            ...tag,
+            key: typeof tag.key === "string" ? tag.key.trim() : tag.key,
+            value: typeof tag.value === "string" ? tag.value.trim() : tag.value,
+          }));
+        }
 
-      // Remove productTierVersion if allowCustomerVersionOverride is false or if we're not creating
-      if (!allowCustomerVersionOverride || formMode !== "create") {
-        delete data.productTierVersion;
-      }
+        // Remove productTierVersion if allowCustomerVersionOverride is false or if we're not creating
+        if (!allowCustomerVersionOverride || formMode !== "create") {
+          delete data.productTierVersion;
+        }
 
-      const createSchema =
-        // eslint-disable-next-line no-use-before-define
-        resourceSchemaData?.apis?.find((api) => api.verb === "CREATE")?.inputParameters || [];
+        const createSchema =
+          // eslint-disable-next-line no-use-before-define
+          resourceSchemaData?.apis?.find((api) => api.verb === "CREATE")?.inputParameters || [];
 
-      const updateSchema =
-        // eslint-disable-next-line no-use-before-define
-        resourceSchemaData?.apis?.find((api) => api.verb === "UPDATE")?.inputParameters || [];
+        const updateSchema =
+          // eslint-disable-next-line no-use-before-define
+          resourceSchemaData?.apis?.find((api) => api.verb === "UPDATE")?.inputParameters || [];
 
-      const schema = formMode === "create" ? createSchema : updateSchema;
-      const filterSchema = filterSchemaByCloudProvider(schema, data.cloudProvider);
-      const inputParametersObj = filterSchema.reduce((acc: any, param: any) => {
-        acc[param.key] = param;
-        return acc;
-      }, {});
+        const schema = formMode === "create" ? createSchema : updateSchema;
+        const filterSchema = filterSchemaByCloudProvider(schema, data.cloudProvider);
+        const inputParametersObj = filterSchema.reduce((acc: any, param: any) => {
+          acc[param.key] = param;
+          return acc;
+        }, {});
 
-      if (formMode === "create") {
-        let isTypeError = false;
-        Object.keys(data.requestParams).forEach((key) => {
-          const result = filterSchema.find((schemaParam) => {
-            return schemaParam.key === key;
-          });
+        if (formMode === "create") {
+          let isTypeError = false;
+          Object.keys(data.requestParams).forEach((key) => {
+            const result = filterSchema.find((schemaParam) => {
+              return schemaParam.key === key;
+            });
 
-          switch (result?.type?.toLowerCase()) {
-            case "number":
-              data.requestParams[key] = Number(data.requestParams[key]);
-              break;
-            case "float64":
-              const output = Number(data.requestParams[key]);
-              if (!Number.isNaN(output)) {
+            switch (result?.type?.toLowerCase()) {
+              case "number":
+                if (data.requestParams[key] === "") break;
                 data.requestParams[key] = Number(data.requestParams[key]);
-              } else {
-                snackbar.showError(`Invalid data in ${key}`);
-                isTypeError = true;
-              }
-              break;
-            case "boolean":
-              if (data.requestParams[key] === "true") data.requestParams[key] = true;
-              else data.requestParams[key] = false;
-              break;
-            case "any":
-              // Ensure ANY type fields are always sent as strings
-              if (data.requestParams[key] !== undefined && data.requestParams[key] !== null) {
-                if (typeof data.requestParams[key] !== "string") {
-                  try {
-                    data.requestParams[key] = JSON.stringify(data.requestParams[key]);
-                  } catch {
-                    // If stringification fails, convert to empty string
-                    data.requestParams[key] = "";
+                break;
+              case "float64":
+                if (data.requestParams[key] === "") break;
+                const output = Number(data.requestParams[key]);
+                if (!Number.isNaN(output)) {
+                  data.requestParams[key] = Number(data.requestParams[key]);
+                } else {
+                  snackbar.showError(`Invalid data in ${key}`);
+                  isTypeError = true;
+                }
+                break;
+              case "boolean":
+                if (data.requestParams[key] === "true") data.requestParams[key] = true;
+                else data.requestParams[key] = false;
+                break;
+              case "any":
+                // Ensure ANY type fields are always sent as strings
+                if (data.requestParams[key] !== undefined && data.requestParams[key] !== null) {
+                  if (typeof data.requestParams[key] !== "string") {
+                    try {
+                      data.requestParams[key] = JSON.stringify(data.requestParams[key]);
+                    } catch {
+                      // If stringification fails, convert to empty string
+                      data.requestParams[key] = "";
+                    }
                   }
                 }
+                break;
+            }
+
+            if (key === "nodeInstanceType" && data.requestParams["nodeInstanceType"]) {
+              const instanceTypeValue = data.requestParams["nodeInstanceType"];
+              // Provider-prefixed labels (e.g., "AWS 2vCPU, 8GB") are valid — they're mapped by the backend
+              const isProviderPrefixedLabel = /^(aws|gcp|azure)\s/i.test(instanceTypeValue);
+
+              if (!isProviderPrefixedLabel) {
+                if (
+                  (data.cloudProvider === "aws" && !instanceTypeValue.includes(".")) ||
+                  (data.cloudProvider === "gcp" && !instanceTypeValue.includes("-"))
+                ) {
+                  snackbar.showError(`Invalid Node Instance Type`);
+                  isTypeError = true;
+                }
               }
-              break;
-          }
-        });
-        // Remove Empty Fields from data.requestParams
+            }
 
-        for (const key in data.requestParams) {
-          if (
-            REQUEST_PARAMS_FIELDS_TO_FILTER.includes(key) &&
-            (data.requestParams[key] === "" || data.requestParams[key] === null)
-          ) {
-            delete data.requestParams[key];
-          }
-        }
+            if (key === "falkordbUser") {
+              if (data.requestParams["falkordbUser"] && !/^[_a-zA-Z0-9]+$/.test(data.requestParams["falkordbUser"])) {
+                snackbar.showError(`Invalid FalkorDB User`);
+                isTypeError = true;
+              }
+              if (data.requestParams["falkordbUser"] && data.requestParams["falkordbUser"].length < 3) {
+                snackbar.showError(`FalkorDB User must be at least 3 characters long`);
+              }
+            }
 
-        // Remove cloud_provider_native_network_id if cloudProvider is gcp or azure
-        if (data.cloudProvider === "gcp" || data.cloudProvider === "azure") {
-          delete data.requestParams.cloud_provider_native_network_id;
-        }
+            if (key === "falkordbPassword") {
+              if (data.requestParams["falkordbPassword"] && data.requestParams["falkordbPassword"].length < 6) {
+                snackbar.showError(`FalkorDB Password must be at least 6 characters long`);
+                isTypeError = true;
+              }
+            }
+          });
 
-        const selectedCloudAccountInstance = instances.find(
-          (instance) => instance.id === data.requestParams.cloud_provider_account_config_id
-        );
-        const allowNewCloudNativeNetworkCreation =
-          !selectedCloudAccountInstance ||
-          getResultParams(selectedCloudAccountInstance).allow_new_cloud_native_network_creation !== false;
-
-        if (data.requestParams._vpcType !== "choose_existing" && !allowNewCloudNativeNetworkCreation) {
-          return snackbar.showError("Creating new VPCs is not allowed for the selected cloud account config");
-        }
-
-        // Remove internal _vpcType field and send the selected existing VPC using the deployment API field.
-        // Only applies when the VPC chooser is in play — otherwise the legacy
-        // cloud_provider_native_network_id input is the source of truth and must pass through.
-        if (data.requestParams._vpcType === "choose_existing") {
-          if (!data.requestParams.cloudNativeNetworkId) {
-            return snackbar.showError("VPC is required");
+          if (isTypeError) {
+            return;
           }
 
-          data.requestParams.cloud_provider_native_network_id = data.requestParams.cloudNativeNetworkId;
-          delete data.requestParams.cloudNativeNetworkId;
-        } else if (data.requestParams._vpcType) {
-          delete data.requestParams.cloudNativeNetworkId;
-        }
-        delete data.requestParams._vpcType;
+          // Remove Empty Fields from data.requestParams
 
-        // Check for Required Fields
-        const requiredFields = filterSchema
-          .filter((field) => !["cloud_provider", "region"].includes(field.key))
-          .filter((schemaParam) => schemaParam.required);
-
-        data.cloud_provider = data.cloudProvider;
-        data.custom_network_id = data.requestParams.custom_network_id;
-
-        // For ON_PREM offerings: copy onprem_platform from root level to requestParams,
-        // and remove cloud_provider/cloudProvider since they're not relevant for on-prem
-        const isOnPremSubmission = offering?.serviceModelType === "ON_PREM" && inputParametersObj["onprem_platform"];
-        if (isOnPremSubmission) {
-          if (data.onprem_platform) {
-            data.requestParams.onprem_platform = data.onprem_platform;
+          for (const key in data.requestParams) {
+            const value = data.requestParams[key];
+            if (
+              value === undefined ||
+              (typeof value === "string" && !value.trim()) ||
+              (REQUEST_PARAMS_FIELDS_TO_FILTER.includes(key) && value === null)
+            ) {
+              delete data.requestParams[key];
+            }
           }
-          delete data.cloud_provider;
-          delete data.cloudProvider;
-          delete data.region;
-        } else {
-          delete data.requestParams.onprem_platform;
-        }
 
-        const networkTypeFieldExists =
-          inputParametersObj["cloud_provider"] &&
-          offering?.productTierType !== productTierTypes.OMNISTRATE_MULTI_TENANCY &&
-          offering?.supportsPublicNetwork;
+          // Remove cloud_provider_native_network_id if cloudProvider is gcp or azure
+          if (data.cloudProvider === "gcp" || data.cloudProvider === "azure") {
+            delete data.requestParams.cloud_provider_native_network_id;
+          }
 
-        if (!data.network_type) {
-          delete data.network_type;
-        }
+          const selectedCloudAccountInstance = instances.find(
+            (instance) => instance.id === data.requestParams.cloud_provider_account_config_id
+          );
+          const allowNewCloudNativeNetworkCreation =
+            !selectedCloudAccountInstance ||
+            getResultParams(selectedCloudAccountInstance).allow_new_cloud_native_network_creation !== false;
 
-        if (!data.cloudProvider && inputParametersObj["cloud_provider"]) {
-          return snackbar.showError("Cloud Provider is required");
-        } else if (!data.region && inputParametersObj["region"]) {
-          return snackbar.showError("Region is required");
-        } else if (!data.network_type && networkTypeFieldExists) {
-          return snackbar.showError("Network Type is required");
-        }
+          if (data.requestParams._vpcType !== "choose_existing" && !allowNewCloudNativeNetworkCreation) {
+            return snackbar.showError("Creating new VPCs is not allowed for the selected cloud account config");
+          }
 
-        if (inputParametersObj["custom_dns_configuration"]) {
-          applyCustomDnsNormalization(data.requestParams, resourceKey);
-        }
+          // Remove internal _vpcType field and send the selected existing VPC using the deployment API field.
+          // Only applies when the VPC chooser is in play — otherwise the legacy
+          // cloud_provider_native_network_id input is the source of truth and must pass through.
+          if (data.requestParams._vpcType === "choose_existing") {
+            if (!data.requestParams.cloudNativeNetworkId) {
+              return snackbar.showError("VPC is required");
+            }
 
-        for (const field of requiredFields) {
-          if (field.key === "custom_dns_configuration") {
-            const customDnsConfiguration = data.requestParams.custom_dns_configuration;
-            const hasCustomDnsValue =
-              customDnsConfiguration &&
-              typeof customDnsConfiguration === "object" &&
-              !Array.isArray(customDnsConfiguration) &&
-              Object.values(customDnsConfiguration).some((value) => typeof value === "string" && value.trim());
+            data.requestParams.cloud_provider_native_network_id = data.requestParams.cloudNativeNetworkId;
+            delete data.requestParams.cloudNativeNetworkId;
+          } else if (data.requestParams._vpcType) {
+            delete data.requestParams.cloudNativeNetworkId;
+          }
+          delete data.requestParams._vpcType;
 
-            if (field.required && !hasCustomDnsValue) {
+          // Check for Required Fields
+          const requiredFields = filterSchema
+            .filter((field) => !["cloud_provider", "region"].includes(field.key))
+            .filter((schemaParam) => schemaParam.required);
+
+          data.cloud_provider = data.cloudProvider;
+          data.custom_network_id = data.requestParams.custom_network_id;
+
+          // For ON_PREM offerings: copy onprem_platform from root level to requestParams,
+          // and remove cloud_provider/cloudProvider since they're not relevant for on-prem
+          const isOnPremSubmission = offering?.serviceModelType === "ON_PREM" && inputParametersObj["onprem_platform"];
+          if (isOnPremSubmission) {
+            if (data.onprem_platform) {
+              data.requestParams.onprem_platform = data.onprem_platform;
+            }
+            delete data.cloud_provider;
+            delete data.cloudProvider;
+            delete data.region;
+          } else {
+            delete data.requestParams.onprem_platform;
+          }
+
+          const networkTypeFieldExists =
+            inputParametersObj["cloud_provider"] &&
+            offering?.productTierType !== productTierTypes.OMNISTRATE_MULTI_TENANCY &&
+            offering?.supportsPublicNetwork;
+
+          if (!data.network_type) {
+            delete data.network_type;
+          }
+
+          if (!data.cloudProvider && inputParametersObj["cloud_provider"]) {
+            return snackbar.showError("Cloud Provider is required");
+          } else if (!data.region && inputParametersObj["region"]) {
+            return snackbar.showError("Region is required");
+          } else if (!data.network_type && networkTypeFieldExists) {
+            return snackbar.showError("Network Type is required");
+          }
+
+          if (inputParametersObj["custom_dns_configuration"]) {
+            applyCustomDnsNormalization(data.requestParams, resourceKey);
+          }
+
+          for (const field of requiredFields) {
+            if (field.key === "custom_dns_configuration") {
+              const customDnsConfiguration = data.requestParams.custom_dns_configuration;
+              const hasCustomDnsValue =
+                customDnsConfiguration &&
+                typeof customDnsConfiguration === "object" &&
+                !Array.isArray(customDnsConfiguration) &&
+                Object.values(customDnsConfiguration).some((value) => typeof value === "string" && value.trim());
+
+              if (field.required && !hasCustomDnsValue) {
+                snackbar.showError(`${field.displayName || field.key} is required`);
+                return;
+              }
+
+              continue;
+            }
+
+            if (
+              data.requestParams[field.key] === undefined ||
+              (field.required && data.requestParams[field.key] === "")
+            ) {
               snackbar.showError(`${field.displayName || field.key} is required`);
               return;
             }
-
-            continue;
           }
 
-          if (data.requestParams[field.key] === undefined || (field.required && data.requestParams[field.key] === "")) {
-            snackbar.showError(`${field.displayName || field.key} is required`);
-            return;
-          }
-        }
-
-        if (!isTypeError) {
-          createInstanceMutation.mutate({
-            params: {
-              path: {
-                serviceProviderId: offering?.serviceProviderId,
-                serviceKey: offering?.serviceURLKey,
-                serviceAPIVersion: offering?.serviceAPIVersion,
-                serviceEnvironmentKey: offering?.serviceEnvironmentURLKey,
-                serviceModelKey: offering?.serviceModelURLKey,
-                productTierKey: offering?.productTierURLKey,
-                resourceKey: resourceKey,
+          if (!isTypeError) {
+            createInstanceMutation.mutate({
+              params: {
+                path: {
+                  serviceProviderId: offering?.serviceProviderId,
+                  serviceKey: offering?.serviceURLKey,
+                  serviceAPIVersion: offering?.serviceAPIVersion,
+                  serviceEnvironmentKey: offering?.serviceEnvironmentURLKey,
+                  serviceModelKey: offering?.serviceModelURLKey,
+                  productTierKey: offering?.productTierURLKey,
+                  resourceKey: resourceKey,
+                },
+                query: {
+                  subscriptionId: values.subscriptionId,
+                },
               },
-              query: {
-                subscriptionId: values.subscriptionId,
-              },
-            },
 
-            body: data,
-          });
-        }
-      } else {
-        // Only send the fields that have changed
-        const requestParams = {},
-          oldResultParams = getResultParams(selectedInstance);
-
-        for (const key in data.requestParams) {
-          const value = data.requestParams[key];
-          if (oldResultParams[key] !== value) {
-            requestParams[key] = value;
+              body: data,
+            });
           }
-        }
+        } else {
+          // Only send the fields that have changed
+          const requestParams = {},
+            oldResultParams = getResultParams(selectedInstance);
 
-        data.requestParams = requestParams;
-        delete data.requestParams.network_type;
-        delete data.requestParams.custom_network_id;
-        delete data.requestParams.custom_availability_zone;
-
-        // Include customTags if they have changed
-        const oldCustomTags = selectedInstance?.customTags || [];
-        const newCustomTags = data.customTags || [];
-
-        let hasCustomTagsChanged = false;
-        if (!_.isEqual(oldCustomTags, newCustomTags)) {
-          data.customTags = newCustomTags.filter((tag) => tag.key && tag.value);
-          hasCustomTagsChanged = true;
-        }
-
-        if (
-          !Object.keys(requestParams).length &&
-          data.network_type === selectedInstance?.network_type &&
-          !hasCustomTagsChanged
-        ) {
-          return snackbar.showError("Please update at least one field before submitting");
-        }
-
-        let isTypeError = false;
-
-        schema.forEach((schemaParam) => {
-          // Skip required validation for these fields as they are handled separately
-          if (REQUEST_PARAMS_FIELDS_TO_FILTER.includes(schemaParam.key)) {
-            return;
+          for (const key in data.requestParams) {
+            const value = data.requestParams[key];
+            if (oldResultParams[key] !== value) {
+              requestParams[key] = value;
+            }
           }
-          if (schemaParam?.required && !oldResultParams[schemaParam?.key] && !data.requestParams[schemaParam?.key]) {
-            snackbar.showError(`${schemaParam.displayName || schemaParam.key} is required`);
-            isTypeError = true;
-            return;
+
+          data.requestParams = requestParams;
+          delete data.requestParams.network_type;
+          delete data.requestParams.custom_network_id;
+          delete data.requestParams.custom_availability_zone;
+
+          // Include customTags if they have changed
+          const oldCustomTags = selectedInstance?.customTags || [];
+          const newCustomTags = data.customTags || [];
+
+          let hasCustomTagsChanged = false;
+          if (!_.isEqual(oldCustomTags, newCustomTags)) {
+            data.customTags = newCustomTags.filter((tag) => tag.key && tag.value);
+            hasCustomTagsChanged = true;
           }
-        });
 
-        Object.keys(data.requestParams).forEach((key) => {
-          const result = schema.find((schemaParam) => {
-            return schemaParam.key === key;
-          });
-
-          // Check if required field is missing or empty
           if (
-            result?.required &&
-            (data.requestParams[key] === undefined ||
-              data.requestParams[key] === null ||
-              data.requestParams[key] === "")
+            !Object.keys(requestParams).length &&
+            data.network_type === selectedInstance?.network_type &&
+            !hasCustomTagsChanged
           ) {
-            snackbar.showError(`${result.displayName || key} is required`);
-            isTypeError = true;
-            return;
+            return snackbar.showError("Please update at least one field before submitting");
           }
 
-          switch (result?.type?.toLowerCase()) {
-            case "number":
-              data.requestParams[key] = Number(data.requestParams[key]);
-              break;
-            case "float64":
-              const output = Number(data.requestParams[key]);
-              if (!Number.isNaN(output)) {
+          let isTypeError = false;
+
+          schema.forEach((schemaParam) => {
+            // Skip required validation for these fields as they are handled separately
+            if (REQUEST_PARAMS_FIELDS_TO_FILTER.includes(schemaParam.key)) {
+              return;
+            }
+            if (schemaParam?.required && !oldResultParams[schemaParam?.key] && !data.requestParams[schemaParam?.key]) {
+              snackbar.showError(`${schemaParam.displayName || schemaParam.key} is required`);
+              isTypeError = true;
+              return;
+            }
+          });
+
+          Object.keys(data.requestParams).forEach((key) => {
+            const result = schema.find((schemaParam) => {
+              return schemaParam.key === key;
+            });
+
+            // Check if required field is missing or empty
+            if (
+              result?.required &&
+              (data.requestParams[key] === undefined ||
+                data.requestParams[key] === null ||
+                data.requestParams[key] === "")
+            ) {
+              snackbar.showError(`${result.displayName || key} is required`);
+              isTypeError = true;
+              return;
+            }
+
+            switch (result?.type?.toLowerCase()) {
+              case "number":
+                if (data.requestParams[key] === "") break;
                 data.requestParams[key] = Number(data.requestParams[key]);
-              } else {
-                snackbar.showError(`Invalid data in ${key}`);
-                isTypeError = true;
-              }
-              break;
-            case "boolean":
-              if (data.requestParams[key] === "true") data.requestParams[key] = true;
-              else data.requestParams[key] = false;
-              break;
-            case "any":
-              // Ensure ANY type fields are always sent as strings
-              if (data.requestParams[key] !== undefined && data.requestParams[key] !== null) {
-                if (typeof data.requestParams[key] !== "string") {
-                  try {
-                    data.requestParams[key] = JSON.stringify(data.requestParams[key]);
-                  } catch {
-                    // If stringification fails, convert to empty string
-                    data.requestParams[key] = "";
+                break;
+              case "float64":
+                if (data.requestParams[key] === "") break;
+                const output = Number(data.requestParams[key]);
+                if (!Number.isNaN(output)) {
+                  data.requestParams[key] = Number(data.requestParams[key]);
+                } else {
+                  snackbar.showError(`Invalid data in ${key}`);
+                  isTypeError = true;
+                }
+                break;
+              case "boolean":
+                if (data.requestParams[key] === "true") data.requestParams[key] = true;
+                else data.requestParams[key] = false;
+                break;
+              case "any":
+                // Ensure ANY type fields are always sent as strings
+                if (data.requestParams[key] !== undefined && data.requestParams[key] !== null) {
+                  if (typeof data.requestParams[key] !== "string") {
+                    try {
+                      data.requestParams[key] = JSON.stringify(data.requestParams[key]);
+                    } catch {
+                      // If stringification fails, convert to empty string
+                      data.requestParams[key] = "";
+                    }
                   }
                 }
+                break;
+            }
+
+            if (key === "falkordbUser") {
+              if (data.requestParams["falkordbUser"] && !/^[_a-zA-Z0-9]+$/.test(data.requestParams["falkordbUser"])) {
+                snackbar.showError(`Invalid FalkorDB User`);
+                isTypeError = true;
               }
-              break;
-          }
-        });
+              if (data.requestParams["falkordbUser"] && data.requestParams["falkordbUser"].length < 3) {
+                snackbar.showError(`FalkorDB User must be at least 3 characters long`);
+              }
+            }
 
-        // Remove Empty Fields from data.requestParams
-        for (const key in data.requestParams) {
-          if (
-            REQUEST_PARAMS_FIELDS_TO_FILTER.includes(key) &&
-            (data.requestParams[key] === "" || data.requestParams[key] === null)
-          ) {
-            delete data.requestParams[key];
-          }
-        }
-
-        if (inputParametersObj["custom_dns_configuration"]) {
-          applyCustomDnsNormalization(data.requestParams, resourceKey);
-        }
-
-        if (!isTypeError) {
-          updateInstanceMutation.mutate({
-            params: {
-              path: {
-                serviceProviderId: offering?.serviceProviderId,
-                serviceKey: offering?.serviceURLKey,
-                serviceAPIVersion: offering?.serviceAPIVersion,
-                serviceEnvironmentKey: offering?.serviceEnvironmentURLKey,
-                serviceModelKey: offering?.serviceModelURLKey,
-                productTierKey: offering?.productTierURLKey,
-                resourceKey: resourceKey,
-                id: selectedInstance?.id,
-              },
-              query: {
-                subscriptionId: values.subscriptionId,
-              },
-            },
-            body: data,
+            if (key === "falkordbPassword") {
+              if (data.requestParams["falkordbPassword"] && data.requestParams["falkordbPassword"].length < 6) {
+                snackbar.showError(`FalkorDB Password must be at least 6 characters long`);
+                isTypeError = true;
+              }
+            }
           });
+
+          // Remove Empty Fields from data.requestParams
+          for (const key in data.requestParams) {
+            const value = data.requestParams[key];
+            if (
+              value === undefined ||
+              (typeof value === "string" && !value.trim()) ||
+              (REQUEST_PARAMS_FIELDS_TO_FILTER.includes(key) && value === null)
+            ) {
+              delete data.requestParams[key];
+            }
+          }
+
+          if (inputParametersObj["custom_dns_configuration"]) {
+            applyCustomDnsNormalization(data.requestParams, resourceKey);
+          }
+
+          if (!isTypeError) {
+            updateInstanceMutation.mutate({
+              params: {
+                path: {
+                  serviceProviderId: offering?.serviceProviderId,
+                  serviceKey: offering?.serviceURLKey,
+                  serviceAPIVersion: offering?.serviceAPIVersion,
+                  serviceEnvironmentKey: offering?.serviceEnvironmentURLKey,
+                  serviceModelKey: offering?.serviceModelURLKey,
+                  productTierKey: offering?.productTierURLKey,
+                  resourceKey: resourceKey,
+                  id: selectedInstance?.id,
+                },
+                query: {
+                  subscriptionId: values.subscriptionId,
+                },
+              },
+              body: data,
+            });
+          }
         }
+      } catch (error) {
+        console.error("Error submitting form:", error);
+        snackbar.showError("An error occurred while submitting the form.");
+        return;
       }
     },
   });
@@ -919,8 +997,68 @@ const InstanceForm = ({
       formData.values.cloudProvider
     );
 
+    const isEnterpriseOrByoaTier = /(enterprise|byoa)/i.test(offering?.productTierName || "");
+
+    const getDefaultNodeInstanceType = (param: any) => {
+      if (!isEnterpriseOrByoaTier) {
+        if (formData.values.cloudProvider === "aws") {
+          return "AWS 2vCPU, 8GB";
+        }
+
+        if (formData.values.cloudProvider === "gcp") {
+          return "GCP 2vCPU, 8GB";
+        }
+
+        return param.defaultValue || "";
+      }
+
+      const provider = (formData.values.cloudProvider || "").toLowerCase();
+      const providerPrefixPattern = /^(aws|gcp|azure)\s/i;
+
+      if (param.labeledOptions && typeof param.labeledOptions === "object") {
+        const entries = Object.entries(param.labeledOptions).map(([label, value]) => ({
+          label: String(label).toLowerCase(),
+          value: String(value),
+        }));
+
+        const providerEntries = entries.filter(
+          (entry) => entry.label.includes(`(${provider})`) || entry.label.startsWith(`${provider} `)
+        );
+
+        return providerEntries[0]?.value || entries[0]?.value || param.defaultValue || "";
+      }
+
+      if (Array.isArray(param.options)) {
+        const options = param.options.map((option: unknown) => String(option));
+        if (!options.length) {
+          return param.defaultValue || "";
+        }
+
+        const hasProviderPrefixedLabels = options.some((opt: string) => providerPrefixPattern.test(opt));
+        if (hasProviderPrefixedLabels) {
+          const providerOptions = options.filter((opt: string) => opt.toLowerCase().startsWith(`${provider} `));
+          return providerOptions[0] || options[0] || param.defaultValue || "";
+        }
+
+        const selectedCloudProvider = formData.values.cloudProvider as CloudProvider | "";
+        if (!selectedCloudProvider) {
+          return options[0] || param.defaultValue || "";
+        }
+
+        const filteredTypes = filterInstanceTypesByProvider(options, selectedCloudProvider);
+        const sortedTypes = sortInstanceTypes(filteredTypes, selectedCloudProvider);
+
+        return sortedTypes[0] || filteredTypes[0] || options[0] || param.defaultValue || "";
+      }
+
+      return param.defaultValue || "";
+    };
+
     const defaultValues = inputParameters.reduce((acc: any, param: any) => {
       acc[param.key] = param.defaultValue || "";
+      if (param.key === "nodeInstanceType") {
+        acc[param.key] = getDefaultNodeInstanceType(param);
+      }
       return acc;
     }, {});
 

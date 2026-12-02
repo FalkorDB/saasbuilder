@@ -1,11 +1,15 @@
 const next = require("next");
 const express = require("express");
 const path = require("path");
-const nextConfig = require("./next.config");
-const { startMailServiceCron } = require("./src/server/mail-service/mail-cron");
-const verifyEnvrionmentVariables = require("./src/server/utils/verifyEnvironmentVariables");
+const { loadEnvConfig } = require("@next/env");
 
 const dev = process.env.NODE_ENV !== "production";
+// next.config.js reads env vars at load time, so load .env files before requiring it
+loadEnvConfig(__dirname, dev);
+
+const nextConfig = require("./next.config");
+const verifyEnvironmentVariables = require("./src/server/utils/verifyEnvironmentVariables");
+
 const hostname = "localhost";
 const port = dev ? 3000 : 8080;
 // when using middleware `hostname` and `port` must be provided below
@@ -14,18 +18,9 @@ const handle = app.getRequestHandler();
 const expressApp = express();
 
 app.prepare().then(async () => {
-  //check if all required environement variables are available
-  const { isVerified, envVariablesStatus } = await verifyEnvrionmentVariables();
-
+  //check if all required environment variables are available
+  const { areProviderCredentialsVerified, envVariablesStatus } = await verifyEnvironmentVariables();
   console.log("Environment variables status", envVariablesStatus);
-  if (isVerified) {
-    if (process.env.NODE_INDEX === undefined || process.env.NODE_INDEX === 0 || process.env.NODE_INDEX === "0") {
-      //start the mail service cron job only if
-      //a)NODE_INDEX environment variable is not present
-      //b)NODE_INDEX environment variable === 0
-      startMailServiceCron();
-    }
-  }
   expressApp.set("view engine", "ejs");
   expressApp.set("views", path.join(__dirname, "src/server/views"));
   const [{ headers: securityHeaders }] = await nextConfig.headers();
@@ -36,7 +31,7 @@ app.prepare().then(async () => {
   );
   expressApp.use(async (request, response) => {
     try {
-      if (!isVerified && process.env.NODE_ENV === "development") {
+      if (!areProviderCredentialsVerified && process.env.NODE_ENV === "development") {
         response.render("pages/setup-error", {
           envVariablesStatus,
         });

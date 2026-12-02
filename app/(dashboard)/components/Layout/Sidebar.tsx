@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import { Collapse } from "@mui/material";
 import useBillingStatus from "app/(dashboard)/billing/hooks/useBillingStatus";
+import { useFlexpriceStatus } from "app/(dashboard)/billing/hooks/useFlexprice";
 import clsx from "clsx";
 
 import { useGlobalData } from "src/providers/GlobalDataProvider";
@@ -29,7 +30,7 @@ import {
 import APIDocsIcon from "components/Icons/SideNavbar/APIDocs/APIDocsIcon";
 import DashboardNavIcon from "components/Icons/SideNavbar/Dashboard/Dashboard";
 import DeveloperDocsIcon from "components/Icons/SideNavbar/DeveloperDocs/DeveloperDocsIcon";
-import DownloadCLIIcon from "components/Icons/SideNavbar/DownloadCLI/DownloadCLIIcon";
+// import DownloadCLIIcon from "components/Icons/SideNavbar/DownloadCLI/DownloadCLIIcon";
 import FileLockIcon from "components/Icons/SideNavbar/FileLock/FileLockIcon";
 import PricingIcon from "components/Icons/SideNavbar/Pricing/PricingIcon";
 import ReleaseHistoryIcon from "components/Icons/SideNavbar/ReleaseHistory/ReleaseHistoryIcon";
@@ -147,9 +148,9 @@ type Overlay = "plan-details" | "documentation" | "pricing" | "support" | "api-d
 
 const Sidebar = () => {
   const currentPath = usePathname();
-  const { serviceOfferings } = useGlobalData();
+  const { serviceOfferings, subscriptions } = useGlobalData();
   const [isOverlayOpen, setIsOverlayOpen] = useState(false);
-  const [overlayType, setOverlayType] = useState<Overlay>("plan-details");
+  const [overlayType, _] = useState<Overlay>("plan-details");
   const [expandedMenus, setExpandedMenus] = useState({
     Deployments: false,
     "Governance Hub": false,
@@ -179,17 +180,21 @@ const Sidebar = () => {
 
   const showCloudProvidersPage = useMemo(() => {
     return Boolean(
-      serviceOfferings.find(
-        (offering) => offering.serviceModelType === "BYOA" || offering.serviceModelType === "ON_PREM_COPILOT"
-      )
+      subscriptions.find((s) => {
+        const offering = serviceOfferings.find((o) => s.productTierId === o.productTierID);
+        return offering?.serviceModelType === "BYOA" || offering?.serviceModelType === "ON_PREM_COPILOT";
+      })
     );
-  }, [serviceOfferings]);
+  }, [serviceOfferings, subscriptions]);
 
   const showCustomNetworksPage = useMemo(() => {
     return Boolean(
-      serviceOfferings.some((offering) => offering.serviceModelFeatures?.find((el) => el.feature === "CUSTOM_NETWORKS"))
+      subscriptions.find((s) => {
+        const offering = serviceOfferings.find((o) => s.productTierId === o.productTierID);
+        return offering?.serviceModelFeatures?.find((el) => el.feature === "CUSTOM_NETWORKS");
+      })
     );
-  }, [serviceOfferings]);
+  }, [serviceOfferings, subscriptions]);
 
   // Filter serviceOfferings to include those with VERSION_SET_OVERRIDE feature for CUSTOMER scope or ON_PREM service model
   const versionSetOverrideOfferings = useMemo(() => {
@@ -205,7 +210,17 @@ const Sidebar = () => {
   // Prefetch Billing Data
   const billingStatusQuery = useBillingStatus();
 
-  const isBillingEnabled = Boolean(billingStatusQuery.data?.enabled);
+  // When Flexprice is configured, usage comes from Flexprice and the legacy usage pages are hidden
+  const flexpriceStatusQuery = useFlexpriceStatus();
+  const isFlexpriceEnabled = Boolean(flexpriceStatusQuery.data?.enabled);
+
+  // Only show legacy billing links once Flexprice is known to be disabled, matching the Billing page
+  const isBillingEnabled =
+    Boolean(billingStatusQuery.data?.enabled) && flexpriceStatusQuery.isSuccess && !isFlexpriceEnabled;
+  // Keep Billing reachable when the Flexprice status check fails, so users can use its Retry action
+  const isBillingLinkHidden = flexpriceStatusQuery.isError ? false : !isBillingEnabled && !isFlexpriceEnabled;
+  // Payment methods stay managed through Stripe even when Flexprice replaces the usage views
+  const isPaymentSettingsEnabled = Boolean(billingStatusQuery.data?.enabled);
 
   const bottomItems = useMemo(
     () => [
@@ -213,40 +228,28 @@ const Sidebar = () => {
         name: "API Documentation",
         icon: APIDocsIcon,
         onClick: () => {
-          setIsOverlayOpen(true);
-          setOverlayType("api-documentation");
-        },
-      },
-      {
-        name: "Download CLI",
-        icon: DownloadCLIIcon,
-        onClick: () => {
-          setIsOverlayOpen(true);
-          setOverlayType("download-cli");
+          window.open("https://docs.falkordb.com/cloud/api-reference/introduction", "_blank");
         },
       },
       {
         name: "Support",
         icon: SupportIcon,
         onClick: () => {
-          setIsOverlayOpen(true);
-          setOverlayType("support");
+          window.open("https://support.falkordb.com/", "_blank");
         },
       },
       {
         name: "Pricing",
         icon: PricingIcon,
         onClick: () => {
-          setIsOverlayOpen(true);
-          setOverlayType("pricing");
+          window.open("https://docs.falkordb.com/cloud/tiers/pro", "_blank");
         },
       },
       {
         name: "Documentation",
         icon: DeveloperDocsIcon,
         onClick: () => {
-          setIsOverlayOpen(true);
-          setOverlayType("documentation");
+          window.open("https://docs.falkordb.com/cloud", "_blank");
         },
       },
     ],
@@ -298,12 +301,12 @@ const Sidebar = () => {
           {
             name: "Billing",
             href: getBillingRoute(),
-            isHidden: !isBillingEnabled,
+            isHidden: isBillingLinkHidden,
           },
           {
             name: "Payment Settings",
             href: getPaymentSettingsRoute(),
-            isHidden: !isBillingEnabled,
+            isHidden: !isPaymentSettingsEnabled,
           },
           {
             name: "Cost Explorer",
@@ -323,7 +326,14 @@ const Sidebar = () => {
           ]
         : []),
     ];
-  }, [isBillingEnabled, showCloudProvidersPage, showCustomNetworksPage, versionSetOverrideOfferings]);
+  }, [
+    isBillingEnabled,
+    isBillingLinkHidden,
+    isPaymentSettingsEnabled,
+    showCloudProvidersPage,
+    showCustomNetworksPage,
+    versionSetOverrideOfferings,
+  ]);
 
   return (
     <aside

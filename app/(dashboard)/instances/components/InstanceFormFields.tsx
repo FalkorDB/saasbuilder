@@ -1,6 +1,7 @@
 import ArrowOutwardIcon from "@mui/icons-material/ArrowOutward";
 import { Box, Skeleton } from "@mui/material";
 import SubscriptionMenu from "app/(dashboard)/components/SubscriptionMenu/SubscriptionMenu";
+import { fromProvider } from "cloud-regions-country-flags";
 import Link from "next/link";
 
 import { Field } from "src/components/DynamicForm/types";
@@ -37,6 +38,7 @@ import {
   normalizeCustomDnsValue,
   platformToCloudProviderMap,
 } from "../utils";
+import { filterInstanceTypesByProvider, getInstanceTypeLabel, sortInstanceTypes } from "../utils/instanceTypeUtils";
 import { isExistingVpcSupported } from "../vpcCapabilities";
 
 import AccountConfigDescription from "./AccountConfigDescription";
@@ -120,6 +122,55 @@ export const getStandardInformationFields = (
     acc[param.key] = param;
     return acc;
   }, {});
+
+  const isEnterpriseOrByoaTier = /(enterprise|byoa)/i.test(offering?.productTierName || "");
+
+  const getDefaultNodeInstanceTypeForProvider = (newCloudProvider: CloudProvider): string | undefined => {
+    if (!isEnterpriseOrByoaTier) {
+      return undefined;
+    }
+
+    const nodeInstanceTypeParam = inputParametersObj["nodeInstanceType"];
+    if (!nodeInstanceTypeParam) {
+      return undefined;
+    }
+
+    const provider = newCloudProvider.toLowerCase();
+    const providerPrefixPattern = /^(aws|gcp|azure)\s/i;
+
+    if (nodeInstanceTypeParam.labeledOptions && typeof nodeInstanceTypeParam.labeledOptions === "object") {
+      const entries = Object.entries(nodeInstanceTypeParam.labeledOptions).map(([label, value]) => ({
+        label: String(label).toLowerCase(),
+        value: String(value),
+      }));
+
+      const providerEntries = entries.filter(
+        (entry) => entry.label.includes(`(${provider})`) || entry.label.startsWith(`${provider} `)
+      );
+
+      return providerEntries[0]?.value || entries[0]?.value;
+    }
+
+    if (Array.isArray(nodeInstanceTypeParam.options)) {
+      const options = nodeInstanceTypeParam.options.map((option: unknown) => String(option));
+      if (!options.length) {
+        return undefined;
+      }
+
+      const hasProviderPrefixedLabels = options.some((opt: string) => providerPrefixPattern.test(opt));
+      if (hasProviderPrefixedLabels) {
+        const providerOptions = options.filter((opt: string) => opt.toLowerCase().startsWith(`${provider} `));
+        return providerOptions[0] || options[0];
+      }
+
+      const filteredTypes = filterInstanceTypesByProvider(options, newCloudProvider);
+      const sortedTypes = sortInstanceTypes(filteredTypes, newCloudProvider);
+
+      return sortedTypes[0] || filteredTypes[0] || options[0];
+    }
+
+    return undefined;
+  };
 
   const cloudProviderFieldExists = inputParametersObj["cloud_provider"];
   const regionFieldExists = inputParametersObj["region"];
@@ -241,9 +292,17 @@ export const getStandardInformationFields = (
       required: true,
       customComponent: (
         <SubscriptionPlanRadio
-          servicePlans={Object.values(serviceOfferingsObj[serviceId] || {}).sort((a: any, b: any) =>
-            a.productTierName.localeCompare(b.productTierName)
-          )}
+          servicePlans={Object.values(serviceOfferingsObj[serviceId] || {}).sort((a: any, b: any) => {
+            const order = {
+              "FalkorDB Free": 0,
+              "FalkorDB Startup": 1,
+              "FalkorDB Pro": 2,
+              "FalkorDB Enterprise": 3,
+              "FalkorDB Enterprise BYOA": 4,
+            };
+
+            return order[a.productTierName] - order[b.productTierName];
+          })}
           name="servicePlanId"
           formData={formData}
           disabled={formMode !== "create"}
@@ -447,16 +506,29 @@ export const getStandardInformationFields = (
           formData={formData}
           // @ts-ignore
           onChange={(newCloudProvider: CloudProvider) => {
+            const defaultNodeInstanceType = getDefaultNodeInstanceTypeForProvider(newCloudProvider);
+
             if (newCloudProvider === "aws") {
               setFieldValue("region", offering.awsRegions?.[0] || "");
+              setFieldValue("requestParams.nodeInstanceType", defaultNodeInstanceType || "AWS 2vCPU, 8GB");
             } else if (newCloudProvider === "gcp") {
               setFieldValue("region", offering.gcpRegions?.[0] || "");
+              setFieldValue("requestParams.nodeInstanceType", defaultNodeInstanceType || "GCP 2vCPU, 8GB");
             } else if (newCloudProvider === "azure") {
               setFieldValue("region", offering.azureRegions?.[0] || "");
+              if (defaultNodeInstanceType) {
+                setFieldValue("requestParams.nodeInstanceType", defaultNodeInstanceType);
+              }
             } else if (newCloudProvider === "oci") {
               setFieldValue("region", offering.ociRegions?.[0] || "");
+              if (defaultNodeInstanceType) {
+                setFieldValue("requestParams.nodeInstanceType", defaultNodeInstanceType);
+              }
             } else if (newCloudProvider === "nebius") {
               setFieldValue("region", offering.nebiusRegions?.[0] || "");
+              if (defaultNodeInstanceType) {
+                setFieldValue("requestParams.nodeInstanceType", defaultNodeInstanceType);
+              }
             } else if (newCloudProvider === "byoc-onprem") {
               setFieldValue("region", offering?.byocOnpremRegions?.[0] || "on-prem");
             }
@@ -538,6 +610,10 @@ export const getStandardInformationFields = (
           : "No regions available",
       menuItems: getRegionMenuItems(serviceOfferingsObj[serviceId]?.[servicePlanId], cloudProvider),
       disabled: formMode !== "create",
+      previewValue:
+        values.region && values.cloudProvider
+          ? `${fromProvider(values.region, values.cloudProvider.toUpperCase()).flag} ${values.region}`
+          : null,
       onChange: () => {
         setFieldValue("requestParams.cloudNativeNetworkId", "");
       },
@@ -833,7 +909,8 @@ export const getNetworkConfigurationFields = (
     return "";
   };
 
-  const networkTypeFieldExists = cloudProviderFieldExists && !isMultiTenancy && offering?.supportsPublicNetwork;
+  const networkTypeFieldExists =
+    cloudProviderFieldExists && !isMultiTenancy && offering?.supportsPublicNetwork && customNetworkFieldExists;
 
   if (networkTypeFieldExists && !isBYOCOnprem) {
     fields.push({
@@ -1018,7 +1095,34 @@ export const getDeploymentConfigurationFields = (
         previewValue: values.requestParams[param.key] === "true" ? "true" : "false",
         disabled: formMode !== "create" && param.custom && !param.modifiable,
       });
-    } else if (param.options !== undefined && param.isList === true) {
+    } else if ((param.labeledOptions !== undefined || param.options !== undefined) && param.isList === true) {
+      let menuItems: { label: string; value: string }[] = [];
+
+      if (param.labeledOptions && typeof param.labeledOptions === "object") {
+        const entries = Object.entries(param.labeledOptions).filter(
+          ([label, value]) => typeof label === "string" && value !== null && value !== undefined
+        );
+        menuItems = entries
+          .map(([label, value]) => ({
+            label: label.replace(/\s*\((aws|gcp|azure)\)\s*/gi, "").trim(),
+            value: String(value),
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label));
+      } else if (Array.isArray(param.options)) {
+        menuItems = [...param.options].sort().map((option) => ({
+          label: option,
+          value: option,
+        }));
+      }
+
+      const rawSelected = Array.isArray(values.requestParams[param.key]) ? values.requestParams[param.key] : [];
+      const selectedValues: string[] = rawSelected.map((item: any) =>
+        typeof item === "string" ? item : (item?.value ?? "")
+      );
+      const selectedLabels = selectedValues.map(
+        (selectedValue) => menuItems.find((item) => item.value === selectedValue)?.label || selectedValue
+      );
+
       fields.push({
         dataTestId: `${param.key}-select`,
         label: param.displayName || param.key,
@@ -1026,15 +1130,155 @@ export const getDeploymentConfigurationFields = (
         name: `requestParams.${param.key}`,
         value: values.requestParams[param.key] || "",
         type: "multi-select-autocomplete",
-        menuItems: [...param.options].sort().map((option) => ({
-          label: option,
-          value: option,
-        })),
+        menuItems,
         required: param.required,
-        previewValue: values.requestParams[param.key]?.join(", "),
+        previewValue: selectedLabels.join(", "),
         disabled: formMode !== "create" && param.custom && !param.modifiable,
       });
-    } else if (param.options !== undefined && param.isList === false) {
+    } else if ((param.labeledOptions !== undefined || param.options !== undefined) && param.isList === false) {
+      // Handle both labeledOptions (with descriptive labels) and simple options
+      let menuItems: { label: string; value: string }[] = [];
+      let previewValue = values.requestParams[param.key];
+
+      if (param.labeledOptions && typeof param.labeledOptions === "object") {
+        // labeledOptions format: { "2 vCPUs, 4GB memory (gcp)": "e2-medium", ... }
+        try {
+          const allItems = Object.entries(param.labeledOptions).map(([label, value]) => ({
+            originalLabel: label,
+            value: String(value),
+          }));
+
+          // Filter by cloud provider if it's an instance type field
+          if (param.key === "nodeInstanceType" && values.cloudProvider) {
+            // Detect cloud provider tags in labels — supports:
+            // - Suffix format: "2 vCPUs, 4GB memory (gcp)"
+            // - Prefix format: "GCP 2vCPU, 4GB"
+            const providerPattern = /\((aws|gcp|azure)\)|^(aws|gcp|azure)\s/i;
+            const hasProviderTags = allItems.some((item) => providerPattern.test(item.originalLabel));
+
+            if (hasProviderTags) {
+              const filtered = allItems.filter((item) => {
+                const labelLower = item.originalLabel.toLowerCase();
+                const provider = values.cloudProvider!.toLowerCase();
+                // Match both prefix ("AWS ...") and suffix ("... (aws)") patterns
+                return labelLower.includes(`(${provider})`) || labelLower.startsWith(`${provider} `);
+              });
+
+              // sort by vCPU count and memory count after stripping provider tags from labels
+              filtered.sort((a, b) => {
+                const getCpuCount = (label: string) => {
+                  const match = label.match(/(\d+)\s*vCPUs?/i);
+                  return match ? parseInt(match[1]) : 0;
+                };
+                const getMemoryCount = (label: string) => {
+                  const match = label.match(/(\d+)\s*GB/i);
+                  return match ? parseInt(match[1]) : 0;
+                };
+                return (
+                  getCpuCount(a.originalLabel) - getCpuCount(b.originalLabel) ||
+                  getMemoryCount(a.originalLabel) - getMemoryCount(b.originalLabel)
+                );
+              });
+
+              menuItems = filtered.map((item) => ({
+                // Remove cloud provider tags from the displayed label (both prefix and suffix)
+                label: item.originalLabel
+                  .replace(/\s*\((aws|gcp|azure)\)\s*/gi, "")
+                  .replace(/^(aws|gcp|azure)\s+/i, "")
+                  .trim(),
+                value: item.value,
+              }));
+            } else {
+              // No cloud provider tags in labels — show all items as-is
+              menuItems = allItems.map((item) => ({
+                label: item.originalLabel,
+                value: item.value,
+              }));
+            }
+
+            // Sort by vCPU count
+            menuItems.sort((a, b) => {
+              const getCpuCount = (label: string) => {
+                const match = label.match(/(\d+)\s*vCPUs?/i);
+                return match ? parseInt(match[1]) : 0;
+              };
+              return getCpuCount(a.label) - getCpuCount(b.label);
+            });
+          } else {
+            // For non-instance-type fields or when no cloud provider is selected
+            menuItems = allItems.map((item) => ({
+              label: item.originalLabel
+                .replace(/\s*\((aws|gcp|azure)\)\s*/gi, "")
+                .replace(/^(aws|gcp|azure)\s+/i, "")
+                .trim(),
+              value: item.value,
+            }));
+          }
+
+          // For preview, show the label without cloud provider tags
+          if (values.requestParams[param.key]) {
+            const selectedItem = menuItems.find((item) => item.value === values.requestParams[param.key]);
+            previewValue = selectedItem?.label || values.requestParams[param.key];
+          }
+        } catch (error) {
+          console.error("Error processing labeledOptions:", error);
+          // Fallback to empty menu items
+          menuItems = [];
+        }
+      } else if (param.options && Array.isArray(param.options)) {
+        // Simple options format: ["e2-medium", "t2.medium", ...] or provider-prefixed: ["AWS 2vCPU, 4GB", ...]
+        try {
+          if (param.key === "nodeInstanceType" && values.cloudProvider) {
+            // Check if options use provider-prefixed label format (e.g., "AWS 2vCPU, 4GB", "GCP 4vCPU, 16GB")
+            const providerPrefixPattern = /^(aws|gcp|azure)\s/i;
+            const hasProviderPrefixedLabels = param.options.some((opt: string) => providerPrefixPattern.test(opt));
+
+            if (hasProviderPrefixedLabels) {
+              // Filter options by the selected cloud provider prefix
+              const provider = values.cloudProvider.toLowerCase();
+              const filtered = param.options.filter((opt: string) => opt.toLowerCase().startsWith(`${provider} `));
+
+              // Strip the provider prefix for display and sort by vCPU count
+              menuItems = filtered.map((opt: string) => ({
+                label: opt.replace(/^(aws|gcp|azure)\s+/i, "").trim(),
+                value: opt,
+              }));
+
+              menuItems.sort((a, b) => {
+                const getCpuCount = (label: string) => {
+                  const match = label.match(/(\d+)\s*vCPU/i);
+                  return match ? parseInt(match[1]) : 0;
+                };
+                return getCpuCount(a.label) - getCpuCount(b.label);
+              });
+            } else {
+              // Standard machine type format (e.g., "m6i.large", "e2-standard-4")
+              const filteredTypes = filterInstanceTypesByProvider(param.options, values.cloudProvider);
+              // Sort them in a logical order
+              const sortedTypes = sortInstanceTypes(filteredTypes, values.cloudProvider);
+              // Map to menu items with user-friendly labels
+              menuItems = sortedTypes.map((type) => ({
+                label: getInstanceTypeLabel(type, values.cloudProvider),
+                value: type,
+              }));
+            }
+          } else {
+            menuItems = param.options.map((option) => ({
+              label: String(option),
+              value: String(option),
+            }));
+          }
+        } catch (error) {
+          console.error("Error processing options:", error);
+          menuItems = [];
+        }
+      }
+
+      // Strip cloud provider prefix from previewValue if present
+      if (previewValue && /^(aws|gcp|azure)\s/i.test(previewValue)) {
+        previewValue = previewValue.replace(/^(aws|gcp|azure)\s+/i, "").trim();
+      }
+
       fields.push({
         dataTestId: `${param.key}-select`,
         label: param.displayName || param.key,
@@ -1042,9 +1286,9 @@ export const getDeploymentConfigurationFields = (
         name: `requestParams.${param.key}`,
         value: values.requestParams[param.key] || "",
         type: "single-select-autocomplete",
-        menuItems: param.options.map((option) => option),
+        menuItems,
         required: param.required,
-        previewValue: values.requestParams[param.key],
+        previewValue,
         disabled: formMode !== "create" && param.custom && !param.modifiable,
       });
     } else if (
@@ -1090,6 +1334,32 @@ export const getDeploymentConfigurationFields = (
         });
       }
     }
+  });
+
+  const order = [
+    "requestParams.memory",
+    "requestParams.nodeInstanceType",
+    "requestParams.name",
+    "requestParams.description",
+    "requestParams.falkordbUser",
+    "requestParams.falkordbPassword",
+    "requestParams.enableTLS",
+    "requestParams.maxMemory",
+    "requestParams.RDBPersistenceConfig",
+    "requestParams.AOFPersistenceConfig",
+    "requestParams.falkorDBCacheSize",
+    "requestParams.falkorDBNodeCreationBuffer",
+    "requestParams.falkorDBMaxQueuedQueries",
+    "requestParams.falkorDBTimeoutMax",
+    "requestParams.falkorDBTimeoutDefault",
+    "requestParams.falkorDBResultSetSize",
+    "requestParams.falkorDBQueryMemCapacity",
+  ];
+
+  fields.sort((a, b) => {
+    if (order.indexOf(a.name) === undefined) return 1;
+    if (order.indexOf(b.name) === undefined) return -1;
+    return order.indexOf(a.name) - order.indexOf(b.name);
   });
 
   return fields;

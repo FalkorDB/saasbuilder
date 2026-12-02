@@ -17,20 +17,11 @@ import { use, useEffect, useMemo, useState } from "react";
 import { RiArrowGoBackFill } from "react-icons/ri";
 import { useDispatch, useSelector } from "react-redux";
 
-import Button from "components/Button/Button";
-import LoadingSpinner from "components/LoadingSpinner/LoadingSpinner";
-import AuditLogs from "components/ResourceInstance/AuditLogs/AuditLogs";
-import Backup from "components/ResourceInstance/Backup/Backup";
-import Connectivity from "components/ResourceInstance/Connectivity/Connectivity";
-import Logs from "components/ResourceInstance/Logs/Logs";
-import GrafanaMetrics, { type MetricsFeature } from "components/ResourceInstance/Metrics/GrafanaMetrics";
-import NodesTable from "components/ResourceInstance/NodesTable/NodesTable";
-import ResourceInstanceDetails from "components/ResourceInstance/ResourceInstanceDetails/ResourceInstanceDetails";
-import ResourceInstanceOverview from "components/ResourceInstance/ResourceInstanceOverview/ResourceInstanceOverview";
-import { DisplayText } from "components/Typography/Typography";
+import { connectToInstance } from "src/api/resourceInstance";
+import ConnectIcon from "src/components/Icons/Connect/Connect";
 import RefreshWithToolTip from "src/components/RefreshWithTooltip/RefreshWithToolTip";
 import ResourceCustomDNS from "src/components/ResourceInstance/Connectivity/ResourceCustomDNS";
-import LogsDashboard from "src/components/ResourceInstance/Logs/LogsDashboard";
+import ResourceUserAccess from "src/components/ResourceInstance/UserAccess/ResourceUserAccess";
 import { Tab, Tabs } from "src/components/Tab/Tab";
 import { CLI_MANAGED_RESOURCES } from "src/constants/resource";
 import useResourceInstance from "src/hooks/useResourceInstance";
@@ -41,6 +32,16 @@ import {
   toggleInstanceDetailsSummaryVisibility,
 } from "src/slices/genericSlice";
 import { NetworkType } from "src/types/common/enums";
+import Button from "components/Button/Button";
+import LoadingSpinner from "components/LoadingSpinner/LoadingSpinner";
+import AuditLogs from "components/ResourceInstance/AuditLogs/AuditLogs";
+import Backup from "components/ResourceInstance/Backup/Backup";
+import Connectivity from "components/ResourceInstance/Connectivity/Connectivity";
+import ResourceImportExportRDB from "components/ResourceInstance/ImportExportRDB/ResourceImportExportRDB";
+import NodesTable from "components/ResourceInstance/NodesTable/NodesTable";
+import ResourceInstanceDetails from "components/ResourceInstance/ResourceInstanceDetails/ResourceInstanceDetails";
+import ResourceInstanceOverview from "components/ResourceInstance/ResourceInstanceOverview/ResourceInstanceOverview";
+import { DisplayText } from "components/Typography/Typography";
 
 import { checkCustomDNSEndpoint, getTabs } from "./utils";
 
@@ -53,7 +54,8 @@ export type CurrentTab =
   | "Audit Logs"
   | "Backups"
   | "Snapshots"
-  | "Custom DNS";
+  | "Custom DNS"
+  | "User Access";
 
 const isResourceBYOA = false;
 
@@ -135,25 +137,38 @@ const InstanceDetailsPage = ({
   const tabs = useMemo(
     () =>
       getTabs({
-        isMetricsEnabled: resourceInstanceData?.isMetricsEnabled,
-        isLogsEnabled: resourceInstanceData?.isLogsEnabled,
+        isMetricsEnabled: offering?.productTierName !== "FalkorDB Free", // Metrics is not available for FalkorDB Free tier
+        tierVersion: resourceInstanceData?.unprocessedData?.tierVersion,
+        isLogsEnabled: false,
+        productTierName: offering?.productTierName,
         isActive: resourceInstanceData?.active,
         isResourceBYOA,
         resourceType,
+        resourceName,
         // @ts-ignore
         isBackup: resourceInstanceData?.backupStatus?.backupPeriodInHours,
         isCustomDNS: checkCustomDNSEndpoint(
           resourceInstanceData ? resourceInstanceData?.connectivity?.globalEndpoints : {}
         ),
         serviceModelType: offering?.serviceModelType,
+        enterpriseModuleEnabled: resourceInstanceData?.resultParameters?.enableEnterpriseModule ?? false,
       }),
-    [resourceInstanceData, resourceType, offering]
+    [resourceInstanceData, resourceType, resourceName, offering]
   );
 
   const disabledTabs = useMemo(
     () => (resourceInstanceData?.status === "DISCONNECTED" ? ["backups"] : []),
     [resourceInstanceData]
   );
+
+  // Fall back to Instance Details when the selected tab (e.g. from ?view=) isn't
+  // available for this instance. Wait for the instance so tabs are final.
+  useEffect(() => {
+    if (!resourceInstanceData || !offering) return;
+    if (!Object.values(tabs).includes(currentTab)) {
+      setCurrentTab("Instance Details");
+    }
+  }, [tabs, currentTab, resourceInstanceData, offering]);
 
   if (!isFetchingServiceOfferings && !isFetchingSubscriptions && (!subscription || !offering)) {
     return (
@@ -210,6 +225,11 @@ const InstanceDetailsPage = ({
       cloudProvider = resourceInstanceData?.resultParameters?.cloud_provider;
     }
   }
+  const componentName = Object.entries(resourceInstanceData.detailedNetworkTopology).filter(([_, v]) => {
+    return (v as any).clusterEndpoint && !(v as any).resourceName.startsWith("Omnistrate");
+  })?.[0]?.[0];
+
+  const url = window.location.href;
 
   return (
     <PageContainer>
@@ -271,6 +291,30 @@ const InstanceDetailsPage = ({
         <Stack direction="row" alignItems="center" gap="16px">
           <div className="flex items-center">{resourceInstanceQuery.isFetching && <CircularProgress size={20} />}</div>
           <RefreshWithToolTip disabled={resourceInstanceQuery.isFetching} refetch={refetchInstance} />
+          {resourceInstanceData.networkType !== "INTERNAL" && (
+            <Button
+              variant="contained"
+              size="common"
+              disabled={resourceInstanceData.status !== "RUNNING"}
+              disabledMessage="Instance must be running to connect"
+              onClick={() =>
+                connectToInstance({
+                  host: (resourceInstanceData.detailedNetworkTopology[componentName] as any)?.clusterEndpoint,
+                  port: (resourceInstanceData.detailedNetworkTopology[componentName] as any).clusterPorts?.[0],
+                  username: (resourceInstanceData.resultParameters as any)?.falkordbUser,
+                  region: resourceInstanceData.region,
+                  tls: (resourceInstanceData.resultParameters as any)?.enableTLS,
+                })
+              }
+            >
+              <ConnectIcon
+                color="white"
+                disabled={resourceInstanceData.status !== "RUNNING"}
+                style={{ marginRight: "8px" }}
+              />
+              Connect
+            </Button>
+          )}
           <InstanceActionMenu
             variant="details-page"
             instance={resourceInstanceData?.unprocessedData}
@@ -313,6 +357,7 @@ const InstanceDetailsPage = ({
           maintenanceTasks={resourceInstanceData.maintenanceTasks}
           licenseDetails={resourceInstanceData?.subscriptionLicense}
           tierVersion={resourceInstanceData?.unprocessedData?.tierVersion}
+          versionDetails={resourceInstanceData?.unprocessedData?.productTierVersionDetail}
           customTags={resourceInstanceData?.customTags}
         />
       )}
@@ -348,14 +393,41 @@ const InstanceDetailsPage = ({
         />
       )}
       {currentTab === tabs.metrics && (
-        <GrafanaMetrics
-          metricsFeature={
-            resourceInstanceData?.unprocessedData?.productTierFeatures?.METRICS as MetricsFeature | undefined
-          }
-          instanceStatus={resourceInstanceData.status}
-        />
+        // <Metrics
+        //   resourceInstanceId={instanceId}
+        //   nodes={resourceInstanceData.nodes}
+        //   socketBaseURL={resourceInstanceData.metricsSocketURL}
+        //   instanceStatus={resourceInstanceData.status}
+        //   resourceKey={resourceInstanceData.resourceKey}
+        //   customMetrics={resourceInstanceData.customMetrics || []}
+        //   mainResourceHasCompute={resourceInstanceData.mainResourceHasCompute}
+        //   productTierType={offering.productTierType}
+        // />
+
+        <Stack
+          marginTop="16px"
+          sx={{
+            //marginTop: "46px",
+            flexDirection: "row",
+            justifyContent: "space-between",
+          }}
+          alignItems="center"
+        >
+          {url.includes("falkordb.cloud") ? (
+            <iframe
+              width="100%"
+              style={{
+                minHeight: "700px",
+              }}
+              src={process.env.NEXT_PUBLIC_GRAFANA_URL + "/d/" + instanceId + "?orgId=" + subscription.id}
+            />
+          ) : (
+            <DisplayText>You must be on FalkorDB Cloud to view metrics.</DisplayText>
+          )}
+        </Stack>
       )}
-      {currentTab === tabs.logs && resourceInstanceData?.cloudProvider !== "byoc-onprem" && (
+
+      {/* {currentTab === tabs.logs && (
         <Logs
           resourceInstanceId={instanceId}
           nodes={resourceInstanceData.nodes}
@@ -364,16 +436,7 @@ const InstanceDetailsPage = ({
           resourceKey={resourceInstanceData.resourceKey}
           mainResourceHasCompute={resourceInstanceData.mainResourceHasCompute}
         />
-      )}
-      {currentTab === tabs.logs &&
-        offering?.serviceModelType === "BYOA" &&
-        resourceInstanceData?.cloudProvider === "byoc-onprem" && (
-          <LogsDashboard
-            dashboardEndpoint={resourceInstanceData?.unprocessedData?.kubernetesDashboardEndpoint?.dashboardEndpoint}
-            id={instanceId}
-            subscriptionId={subscriptionId}
-          />
-        )}
+      )} */}
 
       {currentTab === tabs.auditLogs && <AuditLogs instanceId={instanceId} subscriptionId={subscriptionId} />}
       {currentTab === tabs.backups && (
@@ -425,7 +488,22 @@ const InstanceDetailsPage = ({
           refetchInstance={resourceInstanceQuery.refetch}
         />
       )}
-
+      {currentTab === tabs.importExportRDB && (
+        <ResourceImportExportRDB
+          instanceId={instanceId}
+          status={resourceInstanceData.status}
+          productTierName={offering?.productTierName}
+        />
+      )}
+      {currentTab === tabs.userAccess && (
+        <ResourceUserAccess
+          instanceId={instanceId}
+          subscriptionId={subscription.id}
+          status={resourceInstanceData.status!}
+          roleType={subscription.roleType}
+          defaultUsername={(resourceInstanceData.resultParameters as any)?.falkordbUser}
+        />
+      )}
       <InstanceDialogs
         variant="details-page"
         isOverlayOpen={isOverlayOpen}

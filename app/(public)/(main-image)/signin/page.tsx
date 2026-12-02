@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 
 import { getRenderIdentityProvidersList } from "src/server/api/identity-provider";
-import { checkReCaptchaSetup } from "src/server/utils/checkReCaptchaSetup";
+import { checkReCaptchaSetup, getReCaptchaSiteKey } from "src/server/utils/checkReCaptchaSetup";
 import { getEnvironmentType } from "src/server/utils/getEnvironmentType";
 import { getSaaSDomainURL } from "src/server/utils/getSaaSDomainURL";
 import { IdentityProvider } from "src/types/identityProvider";
@@ -28,6 +28,9 @@ const Page = async () => {
     const loginButtonTextA = getIdentityProviderButtonLabel(a).toLowerCase();
     const loginButtonTextB = getIdentityProviderButtonLabel(b).toLowerCase();
 
+    if (loginButtonTextA.includes("google")) return -1;
+    if (loginButtonTextB.includes("google")) return 1;
+
     return loginButtonTextA.localeCompare(loginButtonTextB);
   });
 
@@ -37,7 +40,7 @@ const Page = async () => {
     <SigninPage
       isReCaptchaSetup={checkReCaptchaSetup()}
       saasBuilderBaseURL={getSaaSDomainURL()}
-      googleReCaptchaSiteKey={process.env.GOOGLE_RECAPTCHA_SITE_KEY || ""}
+      googleReCaptchaSiteKey={getReCaptchaSiteKey() || ""}
       isPasswordLoginEnabled={isPasswordLoginEnabled}
       identityProviders={identityProviders}
     />

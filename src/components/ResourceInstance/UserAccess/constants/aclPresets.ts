@@ -100,21 +100,42 @@ export const validateAclCommands = (commands: string[]): string[] => {
 
 /**
  * Replication commands stream a full dataset snapshot that key patterns don't filter,
- * so they may only be granted to users with access to every key (~*).
+ * so they may only be granted to users who can read every key.
  */
 const KEY_UNRESTRICTED_ACL_COMMANDS: string[] = ["+PSYNC", "+REPLCONF"];
 
-const hasAllKeysAccess = (keys: string): boolean => keys.trim().split(/\s+/).includes("~*");
+// Key and channel selectors: ~pattern, %R~ / %W~ / %RW~ pattern, &channel, and the all/reset keywords.
+const isKeySelectorToken = (token: string): boolean =>
+  token.startsWith("~") ||
+  token.startsWith("&") ||
+  /^%(R|W|RW|WR)~/i.test(token) ||
+  ["allkeys", "resetkeys", "allchannels", "resetchannels"].includes(token.toLowerCase());
+
+/** Returns the tokens of a key-patterns field that aren't key or channel selectors. */
+export const getInvalidKeyTokens = (keys: string): string[] =>
+  keys
+    .trim()
+    .split(/\s+/)
+    .filter((token) => !!token && !isKeySelectorToken(token));
+
+// Read access to every key: ~*, allkeys, or a read-enabled %R~* selector.
+const hasAllKeysReadAccess = (keys: string): boolean =>
+  keys
+    .trim()
+    .split(/\s+/)
+    .some((token) => token === "~*" || token.toLowerCase() === "allkeys" || /^%(R|RW|WR)~\*$/i.test(token));
 
 /**
- * Returns the commands that need access to every key when `keys` is narrower than ~*,
- * or an empty array when the combination is safe.
+ * Returns the grants that need read access to every key when `keys` is narrower,
+ * or an empty array when the combination is safe. Categories (+@...) and allcommands
+ * count as such grants, since they can include the replication commands.
  */
 export const getKeyRestrictedViolations = (keys: string, commands: string[]): string[] => {
-  if (hasAllKeysAccess(keys)) return [];
+  if (hasAllKeysReadAccess(keys)) return [];
   return commands.filter((cmd) => {
-    const parent = cmd.toUpperCase().split("|")[0];
-    return KEY_UNRESTRICTED_ACL_COMMANDS.includes(parent);
+    const upper = cmd.toUpperCase();
+    if (upper.startsWith("+@") || upper === "ALLCOMMANDS") return true;
+    return KEY_UNRESTRICTED_ACL_COMMANDS.includes(upper.split("|")[0]);
   });
 };
 
@@ -229,7 +250,7 @@ export const parseAcl = (acl: string): { keys: string; commands: string[] } => {
   for (const token of tokens) {
     // Skip status flags — they aren't key patterns or commands
     if (token === "on" || token === "off") continue;
-    if (token.startsWith("~") || token.startsWith("&")) {
+    if (isKeySelectorToken(token)) {
       keyTokens.push(token);
     } else {
       commandTokens.push(token);

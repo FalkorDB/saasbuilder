@@ -25,6 +25,7 @@ import {
   ACLPresetKey,
   ALLOWED_ACL_COMMANDS,
   findPresetByAcl,
+  getInvalidKeyTokens,
   getKeyRestrictedViolations,
   getPresetAcl,
   isPresetAllowed,
@@ -278,7 +279,15 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
             }
 
             const resolved = parseAcl(acl);
-            const invalid = validateAclCommands(resolved.commands);
+            // Custom entries are checked as typed too, so tokens parseAcl drops (on, off) can't skip the allowlist.
+            const invalid = Array.from(
+              new Set([
+                ...validateAclCommands(resolved.commands),
+                ...(selectedPreset === "custom"
+                  ? [...validateAclCommands(customCommands), ...getInvalidKeyTokens(customKeys)]
+                  : []),
+              ])
+            );
             if (invalid.length > 0) {
               snackbar.showError(
                 `Invalid command${invalid.length > 1 ? "s" : ""}: ${invalid.join(", ")}. Commands must match an allowed command or be a valid subcommand (e.g. +CLIENT|LIST).`
@@ -289,7 +298,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
             const keyRestricted = getKeyRestrictedViolations(resolved.keys, resolved.commands);
             if (keyRestricted.length > 0) {
               snackbar.showError(
-                `${keyRestricted.join(", ")} can only be granted with access to all keys (~*), because ${keyRestricted.length > 1 ? "they expose" : "it exposes"} every key.`
+                `${keyRestricted.join(", ")} can only be granted with read access to all keys (~*), because ${keyRestricted.length > 1 ? "they expose" : "it exposes"} every key.`
               );
               return;
             }

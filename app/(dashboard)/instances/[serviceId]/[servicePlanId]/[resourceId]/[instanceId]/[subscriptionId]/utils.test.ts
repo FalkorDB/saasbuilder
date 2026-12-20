@@ -20,7 +20,7 @@ const qualifying = [
   { productTierName: "FalkorDB Free", tierVersion: "80.0" },
   { productTierName: "FalkorDB Startup", tierVersion: "58.0" },
   { productTierName: "FalkorDB Pro", tierVersion: "103.0" },
-  { productTierName: "FalkorDB Enterprise", tierVersion: "105.0", enterpriseModuleEnabled: "true" },
+  { productTierName: "FalkorDB Enterprise", tierVersion: "112.0", enterpriseModuleEnabled: "true" },
 ];
 
 for (const tier of qualifying) {
@@ -46,9 +46,9 @@ const sentinelCases = [
   { productTierName: "FalkorDB Pro", tierVersion: "103.0", expected: "User Access" },
   { productTierName: "FalkorDB Pro", tierVersion: "110.0", expected: "User Access" },
   { productTierName: "FalkorDB Pro", tierVersion: "102.9", expected: undefined },
-  { productTierName: "FalkorDB Enterprise", tierVersion: "105.0", enterpriseModuleEnabled: "true", expected: "User Access" },
-  { productTierName: "FalkorDB Enterprise", tierVersion: "104.0", enterpriseModuleEnabled: "true", expected: undefined },
-  { productTierName: "FalkorDB Enterprise", tierVersion: "105.0", enterpriseModuleEnabled: undefined, expected: undefined },
+  { productTierName: "FalkorDB Enterprise", tierVersion: "112.0", enterpriseModuleEnabled: "true", expected: "User Access" },
+  { productTierName: "FalkorDB Enterprise", tierVersion: "111.0", enterpriseModuleEnabled: "true", expected: undefined },
+  { productTierName: "FalkorDB Enterprise", tierVersion: "112.0", enterpriseModuleEnabled: undefined, expected: undefined },
   { productTierName: "FalkorDB Enterprise", tierVersion: undefined, enterpriseModuleEnabled: "true", expected: undefined },
   { productTierName: "FalkorDB Free", tierVersion: "200.0", expected: undefined },
   { productTierName: "FalkorDB Startup", tierVersion: "200.0", expected: undefined },
@@ -67,7 +67,7 @@ test("requires the Pro and Enterprise minimum versions on every deployment type"
   const below = [
     { productTierName: "FalkorDB Pro", tierVersion: "102.9" },
     { productTierName: "FalkorDB Pro", tierVersion: undefined },
-    { productTierName: "FalkorDB Enterprise", tierVersion: "104.9", enterpriseModuleEnabled: "true" },
+    { productTierName: "FalkorDB Enterprise", tierVersion: "111.9", enterpriseModuleEnabled: "true" },
     { productTierName: "FalkorDB Enterprise", tierVersion: undefined, enterpriseModuleEnabled: "true" },
   ];
   const resourceNames = ["Standalone", "Single-Zone", "Multi-Zone", "Cluster-Single-Zone", "Cluster-Multi-Zone"];
@@ -85,7 +85,7 @@ test("requires an explicitly enabled enterprise module", () => {
       const tabs = getTabs({
         ...base,
         productTierName: "FalkorDB Enterprise",
-        tierVersion: "105.0",
+        tierVersion: "112.0",
         enterpriseModuleEnabled,
         resourceName,
       });
@@ -96,7 +96,7 @@ test("requires an explicitly enabled enterprise module", () => {
     const tabs = getTabs({
       ...base,
       productTierName: "FalkorDB Enterprise",
-      tierVersion: "105.0",
+      tierVersion: "112.0",
       enterpriseModuleEnabled,
       resourceName: "Single-Zone",
     });

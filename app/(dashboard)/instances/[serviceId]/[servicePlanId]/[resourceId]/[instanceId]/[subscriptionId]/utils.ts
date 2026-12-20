@@ -3,7 +3,7 @@ import { RESOURCE_TYPES } from "src/constants/resource";
 const LDAP_MIN_TIER_VERSION_FREE = process.env.LDAP_MIN_TIER_VERSION_FREE || "80.0";
 const LDAP_MIN_TIER_VERSION_STARTUP = process.env.LDAP_MIN_TIER_VERSION_STARTUP || "58.0";
 const LDAP_MIN_TIER_VERSION_PRO = process.env.LDAP_MIN_TIER_VERSION_PRO || "103.0";
-const LDAP_MIN_TIER_VERSION_ENTERPRISE = process.env.LDAP_MIN_TIER_VERSION_ENTERPRISE || "105.0";
+const LDAP_MIN_TIER_VERSION_ENTERPRISE = process.env.LDAP_MIN_TIER_VERSION_ENTERPRISE || "112.0";
 
 // On sentinel-based deployments only Pro and Enterprise support User Access (LDAP).
 const LDAP_SENTINEL_RESOURCES = ["Single-Zone", "Multi-Zone"];

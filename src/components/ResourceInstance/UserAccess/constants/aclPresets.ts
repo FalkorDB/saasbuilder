@@ -1,4 +1,4 @@
-export const ALLOWED_ACL_COMMANDS: string[] = [
+const DEFAULT_ALLOWED_ACL_COMMANDS: string[] = [
   "+INFO",
   "+CLIENT",
   "+DBSIZE",
@@ -51,7 +51,29 @@ export const ALLOWED_ACL_COMMANDS: string[] = [
   "+MODULE|LIST",
   "+MONITOR",
   "+GRAPH.UDF",
+  "+PEXPIRETIME",
+  "+READWRITE",
+  "+ASKING",
+  "+SELECT",
+  "+RESTORE-ASKING",
+  "+ROLE",
+  "+PSYNC",
+  "+REPLCONF",
 ];
+
+/**
+ * Commands a user ACL may grant. Reads NEXT_PUBLIC_ALLOWED_ACL_COMMANDS (space- or
+ * comma-separated, inlined at build time) and falls back to the built-in list when unset or empty.
+ */
+const parseAllowedAclCommands = (value: string | undefined): string[] => {
+  const commands = (value ?? "")
+    .split(/[\s,]+/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+  return commands.length > 0 ? commands : DEFAULT_ALLOWED_ACL_COMMANDS;
+};
+
+export const ALLOWED_ACL_COMMANDS: string[] = parseAllowedAclCommands(process.env.NEXT_PUBLIC_ALLOWED_ACL_COMMANDS);
 
 export const ALLOWED_ACL = ALLOWED_ACL_COMMANDS.join(" ");
 

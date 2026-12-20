@@ -25,7 +25,9 @@ import {
   ACLPresetKey,
   ALLOWED_ACL_COMMANDS,
   findPresetByAcl,
+  getKeyRestrictedViolations,
   getPresetAcl,
+  isPresetAllowed,
   parseAcl,
   validateAclCommands,
 } from "src/components/ResourceInstance/UserAccess/constants/aclPresets";
@@ -275,14 +277,21 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
               return;
             }
 
-            if (selectedPreset === "custom") {
-              const invalid = validateAclCommands(customCommands);
-              if (invalid.length > 0) {
-                snackbar.showError(
-                  `Invalid command${invalid.length > 1 ? "s" : ""}: ${invalid.join(", ")}. Commands must match an allowed command or be a valid subcommand (e.g. +CLIENT|LIST).`
-                );
-                return;
-              }
+            const resolved = parseAcl(acl);
+            const invalid = validateAclCommands(resolved.commands);
+            if (invalid.length > 0) {
+              snackbar.showError(
+                `Invalid command${invalid.length > 1 ? "s" : ""}: ${invalid.join(", ")}. Commands must match an allowed command or be a valid subcommand (e.g. +CLIENT|LIST).`
+              );
+              return;
+            }
+
+            const keyRestricted = getKeyRestrictedViolations(resolved.keys, resolved.commands);
+            if (keyRestricted.length > 0) {
+              snackbar.showError(
+                `${keyRestricted.join(", ")} can only be granted with access to all keys (~*), because ${keyRestricted.length > 1 ? "they expose" : "it exposes"} every key.`
+              );
+              return;
             }
 
             if (dialog.type === "add") {
@@ -363,11 +372,14 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
                 }}
                 fullWidth
               >
-                {ACL_PRESETS.map((preset) => (
-                  <MenuItem key={preset.key} value={preset.key}>
-                    {preset.label}
-                  </MenuItem>
-                ))}
+                {ACL_PRESETS.map((preset) => {
+                  const allowed = isPresetAllowed(preset);
+                  return (
+                    <MenuItem key={preset.key} value={preset.key} disabled={!allowed}>
+                      {allowed ? preset.label : `${preset.label} (uses commands not allowed here)`}
+                    </MenuItem>
+                  );
+                })}
                 <MenuItem value="custom">Custom</MenuItem>
               </Select>
             </FieldContainer>

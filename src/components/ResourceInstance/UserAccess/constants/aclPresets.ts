@@ -98,6 +98,26 @@ export const validateAclCommands = (commands: string[]): string[] => {
   });
 };
 
+/**
+ * Replication commands stream a full dataset snapshot that key patterns don't filter,
+ * so they may only be granted to users with access to every key (~*).
+ */
+const KEY_UNRESTRICTED_ACL_COMMANDS: string[] = ["+PSYNC", "+REPLCONF"];
+
+const hasAllKeysAccess = (keys: string): boolean => keys.trim().split(/\s+/).includes("~*");
+
+/**
+ * Returns the commands that need access to every key when `keys` is narrower than ~*,
+ * or an empty array when the combination is safe.
+ */
+export const getKeyRestrictedViolations = (keys: string, commands: string[]): string[] => {
+  if (hasAllKeysAccess(keys)) return [];
+  return commands.filter((cmd) => {
+    const parent = cmd.toUpperCase().split("|")[0];
+    return KEY_UNRESTRICTED_ACL_COMMANDS.includes(parent);
+  });
+};
+
 export type ACLPresetKey = "admin" | "write" | "read" | "custom";
 
 export type ACLPreset = {
@@ -246,3 +266,6 @@ export const findPresetByAcl = (acl: string): ACLPresetKey => {
 
   return match?.key ?? "custom";
 };
+
+/** True when every command of the preset is in the allowed list. */
+export const isPresetAllowed = (preset: ACLPreset): boolean => validateAclCommands(preset.commands).length === 0;

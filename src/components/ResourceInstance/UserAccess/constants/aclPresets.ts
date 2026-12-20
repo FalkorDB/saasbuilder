@@ -98,6 +98,60 @@ export const validateAclCommands = (commands: string[]): string[] => {
   });
 };
 
+/**
+ * Replication commands stream a full dataset snapshot that key patterns don't filter,
+ * so they may only be granted to users who can read every key.
+ */
+const KEY_UNRESTRICTED_ACL_COMMANDS: string[] = ["+PSYNC", "+SYNC", "+REPLCONF"];
+
+// Key and channel selectors: ~pattern, %R~ / %W~ / %RW~ pattern, &channel, and the all/reset keywords.
+const isKeySelectorToken = (token: string): boolean =>
+  token.startsWith("~") ||
+  token.startsWith("&") ||
+  /^%(R|W|RW|WR)~/i.test(token) ||
+  ["allkeys", "resetkeys", "allchannels", "resetchannels"].includes(token.toLowerCase());
+
+/** Returns the tokens of a key-patterns field that aren't key or channel selectors. */
+export const getInvalidKeyTokens = (keys: string): string[] =>
+  keys
+    .trim()
+    .split(/\s+/)
+    .filter((token) => !!token && !isKeySelectorToken(token));
+
+const isAllKeysReadSelector = (token: string): boolean =>
+  token === "~*" || token.toLowerCase() === "allkeys" || /^%(R|RW|WR)~\*$/i.test(token);
+
+// Categories (+@...) and allcommands can include the replication commands.
+const needsAllKeysRead = (token: string): boolean => {
+  const upper = token.toUpperCase();
+  if (upper.startsWith("+@") || upper === "ALLCOMMANDS") return true;
+  return KEY_UNRESTRICTED_ACL_COMMANDS.includes(upper.split("|")[0]);
+};
+
+/**
+ * Returns the grants in `acl` that need read access to every key when the user ends up
+ * without it, or an empty array when the ACL is safe. Directives apply in order, as in
+ * Redis: resetkeys drops earlier key grants, and reset drops earlier key and command grants.
+ */
+export const getKeyRestrictedViolations = (acl: string): string[] => {
+  let allKeysRead = false;
+  let grants: string[] = [];
+  for (const token of acl.trim().split(/\s+/)) {
+    const lower = token.toLowerCase();
+    if (lower === "reset") {
+      allKeysRead = false;
+      grants = [];
+    } else if (lower === "resetkeys") {
+      allKeysRead = false;
+    } else if (isAllKeysReadSelector(token)) {
+      allKeysRead = true;
+    } else if (needsAllKeysRead(token)) {
+      grants.push(token);
+    }
+  }
+  return allKeysRead ? [] : grants;
+};
+
 export type ACLPresetKey = "admin" | "write" | "read" | "custom";
 
 export type ACLPreset = {
@@ -209,7 +263,7 @@ export const parseAcl = (acl: string): { keys: string; commands: string[] } => {
   for (const token of tokens) {
     // Skip status flags — they aren't key patterns or commands
     if (token === "on" || token === "off") continue;
-    if (token.startsWith("~") || token.startsWith("&")) {
+    if (isKeySelectorToken(token)) {
       keyTokens.push(token);
     } else {
       commandTokens.push(token);
@@ -246,3 +300,6 @@ export const findPresetByAcl = (acl: string): ACLPresetKey => {
 
   return match?.key ?? "custom";
 };
+
+/** True when every command of the preset is in the allowed list. */
+export const isPresetAllowed = (preset: ACLPreset): boolean => validateAclCommands(preset.commands).length === 0;

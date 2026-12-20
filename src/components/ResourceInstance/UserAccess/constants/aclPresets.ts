@@ -118,12 +118,16 @@ export const getInvalidKeyTokens = (keys: string): string[] =>
     .split(/\s+/)
     .filter((token) => !!token && !isKeySelectorToken(token));
 
-// Read access to every key: ~*, allkeys, or a read-enabled %R~* selector.
+// Read access to every key after applying selectors in order (resetkeys drops earlier grants):
+// ~*, allkeys, or a read-enabled %R~* selector.
 const hasAllKeysReadAccess = (keys: string): boolean =>
   keys
     .trim()
     .split(/\s+/)
-    .some((token) => token === "~*" || token.toLowerCase() === "allkeys" || /^%(R|RW|WR)~\*$/i.test(token));
+    .reduce((allKeys, token) => {
+      if (token.toLowerCase() === "resetkeys") return false;
+      return allKeys || token === "~*" || token.toLowerCase() === "allkeys" || /^%(R|RW|WR)~\*$/i.test(token);
+    }, false);
 
 /**
  * Returns the grants that need read access to every key when `keys` is narrower,

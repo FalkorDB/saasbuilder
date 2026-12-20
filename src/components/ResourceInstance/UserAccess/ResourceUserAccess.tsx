@@ -295,7 +295,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
               return;
             }
 
-            const keyRestricted = getKeyRestrictedViolations(resolved.keys, resolved.commands);
+            const keyRestricted = getKeyRestrictedViolations(acl);
             if (keyRestricted.length > 0) {
               snackbar.showError(
                 `${keyRestricted.join(", ")} can only be granted with read access to all keys (~*), because ${keyRestricted.length > 1 ? "they expose" : "it exposes"} every key.`

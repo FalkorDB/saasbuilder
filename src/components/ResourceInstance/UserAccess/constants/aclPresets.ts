@@ -102,7 +102,7 @@ export const validateAclCommands = (commands: string[]): string[] => {
  * Replication commands stream a full dataset snapshot that key patterns don't filter,
  * so they may only be granted to users who can read every key.
  */
-const KEY_UNRESTRICTED_ACL_COMMANDS: string[] = ["+PSYNC", "+REPLCONF"];
+const KEY_UNRESTRICTED_ACL_COMMANDS: string[] = ["+PSYNC", "+SYNC", "+REPLCONF"];
 
 // Key and channel selectors: ~pattern, %R~ / %W~ / %RW~ pattern, &channel, and the all/reset keywords.
 const isKeySelectorToken = (token: string): boolean =>
@@ -118,29 +118,38 @@ export const getInvalidKeyTokens = (keys: string): string[] =>
     .split(/\s+/)
     .filter((token) => !!token && !isKeySelectorToken(token));
 
-// Read access to every key after applying selectors in order (resetkeys drops earlier grants):
-// ~*, allkeys, or a read-enabled %R~* selector.
-const hasAllKeysReadAccess = (keys: string): boolean =>
-  keys
-    .trim()
-    .split(/\s+/)
-    .reduce((allKeys, token) => {
-      if (token.toLowerCase() === "resetkeys") return false;
-      return allKeys || token === "~*" || token.toLowerCase() === "allkeys" || /^%(R|RW|WR)~\*$/i.test(token);
-    }, false);
+const isAllKeysReadSelector = (token: string): boolean =>
+  token === "~*" || token.toLowerCase() === "allkeys" || /^%(R|RW|WR)~\*$/i.test(token);
+
+// Categories (+@...) and allcommands can include the replication commands.
+const needsAllKeysRead = (token: string): boolean => {
+  const upper = token.toUpperCase();
+  if (upper.startsWith("+@") || upper === "ALLCOMMANDS") return true;
+  return KEY_UNRESTRICTED_ACL_COMMANDS.includes(upper.split("|")[0]);
+};
 
 /**
- * Returns the grants that need read access to every key when `keys` is narrower,
- * or an empty array when the combination is safe. Categories (+@...) and allcommands
- * count as such grants, since they can include the replication commands.
+ * Returns the grants in `acl` that need read access to every key when the user ends up
+ * without it, or an empty array when the ACL is safe. Directives apply in order, as in
+ * Redis: resetkeys drops earlier key grants, and reset drops earlier key and command grants.
  */
-export const getKeyRestrictedViolations = (keys: string, commands: string[]): string[] => {
-  if (hasAllKeysReadAccess(keys)) return [];
-  return commands.filter((cmd) => {
-    const upper = cmd.toUpperCase();
-    if (upper.startsWith("+@") || upper === "ALLCOMMANDS") return true;
-    return KEY_UNRESTRICTED_ACL_COMMANDS.includes(upper.split("|")[0]);
-  });
+export const getKeyRestrictedViolations = (acl: string): string[] => {
+  let allKeysRead = false;
+  let grants: string[] = [];
+  for (const token of acl.trim().split(/\s+/)) {
+    const lower = token.toLowerCase();
+    if (lower === "reset") {
+      allKeysRead = false;
+      grants = [];
+    } else if (lower === "resetkeys") {
+      allKeysRead = false;
+    } else if (isAllKeysReadSelector(token)) {
+      allKeysRead = true;
+    } else if (needsAllKeysRead(token)) {
+      grants.push(token);
+    }
+  }
+  return allKeysRead ? [] : grants;
 };
 
 export type ACLPresetKey = "admin" | "write" | "read" | "custom";

@@ -12,7 +12,6 @@ const base = {
   isBackup: undefined,
   isCustomDNS: false,
   serviceModelType: undefined,
-  enterpriseModuleEnabled: undefined,
 };
 
 // Each case qualifies for User Access on tier/version alone.
@@ -20,7 +19,7 @@ const qualifying = [
   { productTierName: "FalkorDB Free", tierVersion: "80.0" },
   { productTierName: "FalkorDB Startup", tierVersion: "58.0" },
   { productTierName: "FalkorDB Pro", tierVersion: "103.0" },
-  { productTierName: "FalkorDB Enterprise", tierVersion: "112.0", enterpriseModuleEnabled: "true" },
+  { productTierName: "FalkorDB Enterprise", tierVersion: "112.0" },
 ];
 
 for (const tier of qualifying) {
@@ -46,17 +45,16 @@ const sentinelCases = [
   { productTierName: "FalkorDB Pro", tierVersion: "103.0", expected: "User Access" },
   { productTierName: "FalkorDB Pro", tierVersion: "110.0", expected: "User Access" },
   { productTierName: "FalkorDB Pro", tierVersion: "102.9", expected: undefined },
-  { productTierName: "FalkorDB Enterprise", tierVersion: "112.0", enterpriseModuleEnabled: "true", expected: "User Access" },
-  { productTierName: "FalkorDB Enterprise", tierVersion: "111.0", enterpriseModuleEnabled: "true", expected: undefined },
-  { productTierName: "FalkorDB Enterprise", tierVersion: "112.0", enterpriseModuleEnabled: undefined, expected: undefined },
-  { productTierName: "FalkorDB Enterprise", tierVersion: undefined, enterpriseModuleEnabled: "true", expected: undefined },
+  { productTierName: "FalkorDB Enterprise", tierVersion: "112.0", expected: "User Access" },
+  { productTierName: "FalkorDB Enterprise", tierVersion: "111.0", expected: undefined },
+  { productTierName: "FalkorDB Enterprise", tierVersion: undefined, expected: undefined },
   { productTierName: "FalkorDB Free", tierVersion: "200.0", expected: undefined },
   { productTierName: "FalkorDB Startup", tierVersion: "200.0", expected: undefined },
 ];
 
 for (const { expected, ...tier } of sentinelCases) {
   for (const resourceName of ["Single-Zone", "Multi-Zone"]) {
-    test(`${expected ? "shows" : "hides"} User Access for ${resourceName} on ${tier.productTierName} ${tier.tierVersion ?? "(no version)"}${tier.productTierName === "FalkorDB Enterprise" && !tier.enterpriseModuleEnabled ? " without enterprise module" : ""}`, () => {
+    test(`${expected ? "shows" : "hides"} User Access for ${resourceName} on ${tier.productTierName} ${tier.tierVersion ?? "(no version)"}`, () => {
       const tabs = getTabs({ ...base, ...tier, resourceName });
       assert.equal(tabs.userAccess, expected);
     });
@@ -67,8 +65,8 @@ test("requires the Pro and Enterprise minimum versions on every deployment type"
   const below = [
     { productTierName: "FalkorDB Pro", tierVersion: "102.9" },
     { productTierName: "FalkorDB Pro", tierVersion: undefined },
-    { productTierName: "FalkorDB Enterprise", tierVersion: "111.9", enterpriseModuleEnabled: "true" },
-    { productTierName: "FalkorDB Enterprise", tierVersion: undefined, enterpriseModuleEnabled: "true" },
+    { productTierName: "FalkorDB Enterprise", tierVersion: "111.9" },
+    { productTierName: "FalkorDB Enterprise", tierVersion: undefined },
   ];
   const resourceNames = ["Standalone", "Single-Zone", "Multi-Zone", "Cluster-Single-Zone", "Cluster-Multi-Zone"];
   for (const tier of below) {
@@ -79,28 +77,12 @@ test("requires the Pro and Enterprise minimum versions on every deployment type"
   }
 });
 
-test("requires an explicitly enabled enterprise module", () => {
-  for (const enterpriseModuleEnabled of ["false", false, "", undefined]) {
-    for (const resourceName of ["Standalone", "Single-Zone"]) {
-      const tabs = getTabs({
-        ...base,
-        productTierName: "FalkorDB Enterprise",
-        tierVersion: "112.0",
-        enterpriseModuleEnabled,
-        resourceName,
-      });
-      assert.equal(tabs.userAccess, undefined, `${resourceName} with ${JSON.stringify(enterpriseModuleEnabled)}`);
-    }
-  }
-  for (const enterpriseModuleEnabled of ["true", true]) {
-    const tabs = getTabs({
-      ...base,
-      productTierName: "FalkorDB Enterprise",
-      tierVersion: "112.0",
-      enterpriseModuleEnabled,
-      resourceName: "Single-Zone",
-    });
-    assert.equal(tabs.userAccess, "User Access");
+// The enableEnterpriseModule parameter was removed from the Enterprise plan; instances no
+// longer carry it, so Enterprise qualifies on its tier version alone.
+test("shows User Access on Enterprise without an enterprise module parameter", () => {
+  for (const resourceName of ["Standalone", "Single-Zone", "Multi-Zone", "Cluster-Single-Zone", "Cluster-Multi-Zone"]) {
+    const tabs = getTabs({ ...base, productTierName: "FalkorDB Enterprise", tierVersion: "112.0", resourceName });
+    assert.equal(tabs.userAccess, "User Access", resourceName);
   }
 });
 

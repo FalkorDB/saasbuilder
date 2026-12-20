@@ -34,7 +34,6 @@ type GetTabsParams = {
   isBackup: number | undefined;
   isCustomDNS: boolean;
   serviceModelType: string | undefined;
-  enterpriseModuleEnabled: string | boolean | undefined;
 };
 
 export const getTabs = ({
@@ -49,7 +48,6 @@ export const getTabs = ({
   serviceModelType,
   tierVersion,
   productTierName,
-  enterpriseModuleEnabled,
 }: GetTabsParams) => {
   const tabs: Record<string, string | undefined> = {
     resourceInstanceDetails: "Instance Details",
@@ -62,9 +60,9 @@ export const getTabs = ({
       (productTierName === "FalkorDB Free" && isVersionAtLeast(tierVersion, LDAP_MIN_TIER_VERSION_FREE)) ||
       (productTierName === "FalkorDB Startup" && isVersionAtLeast(tierVersion, LDAP_MIN_TIER_VERSION_STARTUP)) ||
       (productTierName === "FalkorDB Pro" && isVersionAtLeast(tierVersion, LDAP_MIN_TIER_VERSION_PRO)) ||
-      (productTierName === "FalkorDB Enterprise" &&
-        (enterpriseModuleEnabled === true || enterpriseModuleEnabled === "true") &&
-        isVersionAtLeast(tierVersion, LDAP_MIN_TIER_VERSION_ENTERPRISE))
+      // Every Enterprise instance runs the enterprise module (the enableEnterpriseModule
+      // parameter was removed from the plan in July 2026), so the version alone decides.
+      (productTierName === "FalkorDB Enterprise" && isVersionAtLeast(tierVersion, LDAP_MIN_TIER_VERSION_ENTERPRISE))
     ) {
       tabs["userAccess"] = "User Access";
     }

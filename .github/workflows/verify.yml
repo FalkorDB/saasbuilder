@@ -59,6 +59,10 @@ jobs:
       - name: Auth route tests
         run: yarn test:auth-routes
 
+      - name: Instance tab tests
+        # The path is a glob: node --test reads the route folders' [brackets] as character classes.
+        run: yarn test:instance-tabs
+
       - name: HAR and tracked auth guard
         # A fork can run this with no private HAR submodule access.
         run: yarn check:har-secrets

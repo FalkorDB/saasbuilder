@@ -1,4 +1,5 @@
 import { colors } from "src/themeConfig";
+import Card from "components/Card/Card";
 import { Text } from "components/Typography/Typography";
 
 import { CostEstimate, formatUSD, SENTINEL_CORES, SENTINEL_MEMORY_GB, TIER_RATES } from "../utils/costEstimate";
@@ -10,6 +11,8 @@ const PricingDocsLink = () => (
     See pricing details
   </a>
 );
+
+const CARD_SX = { mx: 2, mb: 2, p: 2, backgroundColor: colors.gray50, boxShadow: "none" };
 
 type InstanceCostEstimateProps = {
   estimate: CostEstimate | null;
@@ -41,7 +44,7 @@ const InstanceCostEstimate = ({ estimate }: InstanceCostEstimateProps) => {
 
   if (estimate.tier === "enterprise") {
     return (
-      <div data-testid="instance-cost-estimate" className="mx-4 mb-4 p-4 rounded-xl border border-gray-200 bg-gray-50">
+      <Card data-testid="instance-cost-estimate" sx={CARD_SX}>
         <Text size="small" weight="semibold" color={colors.gray900}>
           Estimated Cost
         </Text>
@@ -49,12 +52,12 @@ const InstanceCostEstimate = ({ estimate }: InstanceCostEstimateProps) => {
           This plan uses custom pricing. Check your agreement for the rates that apply to this instance.{" "}
           <PricingDocsLink />
         </Text>
-      </div>
+      </Card>
     );
   }
 
   return (
-    <div data-testid="instance-cost-estimate" className="mx-4 mb-4 p-4 rounded-xl border border-gray-200 bg-gray-50">
+    <Card data-testid="instance-cost-estimate" sx={CARD_SX}>
       <Text size="small" weight="semibold" color={colors.gray900}>
         Estimated Cost
       </Text>
@@ -77,7 +80,7 @@ const InstanceCostEstimate = ({ estimate }: InstanceCostEstimateProps) => {
       <Text size="xsmall" weight="regular" color={colors.gray500} sx={{ mt: "8px" }}>
         {getBreakdown(estimate)}. Monthly assumes 730 hours. Approximate; your invoice may differ. <PricingDocsLink />
       </Text>
-    </div>
+    </Card>
   );
 };
 

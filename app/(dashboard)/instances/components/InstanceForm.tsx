@@ -1354,16 +1354,17 @@ const InstanceForm = ({
         productTierName: offering?.productTierName,
         resourceName: resources.find((resource) => resource.id === resourceIdForEstimate)?.name || "",
         requestParams: (values.requestParams || {}) as Record<string, unknown>,
-        inputParameters: [
-          ...(resourceModifySchema?.inputParameters || []),
-          ...(resourceCreateSchema?.inputParameters || []),
-        ],
+        inputParameters: filterSchemaByCloudProvider(
+          [...(resourceModifySchema?.inputParameters || []), ...(resourceCreateSchema?.inputParameters || [])],
+          values.cloudProvider
+        ),
       }),
     [
       offering?.productTierName,
       resources,
       resourceIdForEstimate,
       values.requestParams,
+      values.cloudProvider,
       resourceModifySchema,
       resourceCreateSchema,
     ]

@@ -46,7 +46,7 @@ export const getPricingTier = (productTierName?: string): PricingTier | null => 
 };
 
 const parseMemoryGB = (text: string): number | null => {
-  const match = text.match(/(\d+(?:\.\d+)?)\s*(gi|gb|g|mi|mb|m)\b/i);
+  const match = text.match(/(\d+(?:\.\d+)?)\s*(gib|gi|gb|g|mib|mi|mb|m)\b/i);
   if (!match) return null;
   const amount = Number(match[1]);
   const unit = match[2].toLowerCase();

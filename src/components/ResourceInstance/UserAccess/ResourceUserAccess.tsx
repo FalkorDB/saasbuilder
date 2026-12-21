@@ -279,12 +279,14 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
             }
 
             const resolved = parseAcl(acl);
-            // Custom entries are checked as typed too, so tokens parseAcl drops (on, off) can't skip the allowlist.
+            // Custom entries are checked as typed too, token by token, so tokens parseAcl drops (on, off)
+            // can't skip the allowlist, even inside an entry such as "+CLIENT|LIST off".
+            const customTokens = customCommands.flatMap((entry) => entry.trim().split(/\s+/).filter(Boolean));
             const invalid = Array.from(
               new Set([
                 ...validateAclCommands(resolved.commands),
                 ...(selectedPreset === "custom"
-                  ? [...validateAclCommands(customCommands), ...getInvalidKeyTokens(customKeys)]
+                  ? [...validateAclCommands(customTokens), ...getInvalidKeyTokens(customKeys)]
                   : []),
               ])
             );

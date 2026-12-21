@@ -1,16 +1,22 @@
 import { colors } from "src/themeConfig";
+import getSafeExternalURL from "src/utils/getSafeExternalURL";
 import Card from "components/Card/Card";
 import { Text } from "components/Typography/Typography";
 
 import { CostEstimate, formatUSD, SENTINEL_CORES, SENTINEL_MEMORY_GB, TIER_RATES } from "../utils/costEstimate";
 
-const PRICING_DOCS_URL = "https://docs.falkordb.com/cloud";
+// Optional, set per deployment; the link is hidden when it's unset or not a safe URL
+const PRICING_DOCS_URL = getSafeExternalURL(process.env.NEXT_PUBLIC_PRICING_DOCS_URL);
 
-const PricingDocsLink = () => (
-  <a href={PRICING_DOCS_URL} target="_blank" rel="noopener noreferrer" className="text-purple-600 underline">
-    See pricing details
-  </a>
-);
+const PricingDocsLink = () => {
+  if (!PRICING_DOCS_URL) return null;
+
+  return (
+    <a href={PRICING_DOCS_URL} target="_blank" rel="noopener noreferrer" className="text-purple-600 underline">
+      See pricing details
+    </a>
+  );
+};
 
 const CARD_SX = { mx: 2, mb: 2, p: 2, backgroundColor: colors.gray50, boxShadow: "none" };
 

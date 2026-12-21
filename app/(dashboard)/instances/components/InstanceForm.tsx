@@ -1348,21 +1348,24 @@ const InstanceForm = ({
   );
 
   const resourceIdForEstimate = selectedInstance?.resourceID || values.resourceId;
+  const resourceNameForEstimate = resources.find((resource) => resource.id === resourceIdForEstimate)?.name;
   const costEstimate = useMemo(
     () =>
-      estimateInstanceCost({
-        productTierName: offering?.productTierName,
-        resourceName: resources.find((resource) => resource.id === resourceIdForEstimate)?.name || "",
-        requestParams: (values.requestParams || {}) as Record<string, unknown>,
-        inputParameters: filterSchemaByCloudProvider(
-          [...(resourceModifySchema?.inputParameters || []), ...(resourceCreateSchema?.inputParameters || [])],
-          values.cloudProvider
-        ),
-      }),
+      // The node count depends on the resource type, so wait until the resource is known
+      !resourceNameForEstimate
+        ? null
+        : estimateInstanceCost({
+            productTierName: offering?.productTierName,
+            resourceName: resourceNameForEstimate,
+            requestParams: (values.requestParams || {}) as Record<string, unknown>,
+            inputParameters: filterSchemaByCloudProvider(
+              [...(resourceModifySchema?.inputParameters || []), ...(resourceCreateSchema?.inputParameters || [])],
+              values.cloudProvider
+            ),
+          }),
     [
       offering?.productTierName,
-      resources,
-      resourceIdForEstimate,
+      resourceNameForEstimate,
       values.requestParams,
       values.cloudProvider,
       resourceModifySchema,

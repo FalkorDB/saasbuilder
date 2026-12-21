@@ -5,10 +5,10 @@ type TierRates = {
   perGBHour: number;
 };
 
-export const TIER_RATES: Record<PricingTier, TierRates> = {
+// List prices from the provider's pricing docs. Enterprise is priced per agreement.
+export const TIER_RATES: Record<Exclude<PricingTier, "enterprise">, TierRates> = {
   startup: { perCoreHour: 0, perGBHour: 0.1 },
   pro: { perCoreHour: 0.2, perGBHour: 0.01 },
-  enterprise: { perCoreHour: 0.226, perGBHour: 0.013 },
 };
 
 export const HOURS_PER_MONTH = 730;
@@ -16,19 +16,26 @@ export const HOURS_PER_MONTH = 730;
 // A Pro cluster always runs 3 shards with 1 replica each.
 const DEFAULT_CLUSTER_NODE_COUNT = 6;
 
+// Replicated deployments are also charged for the sentinel component.
+export const SENTINEL_CORES = 2;
+export const SENTINEL_MEMORY_GB = 2;
+
 type InputParameter = {
   key: string;
   labeledOptions?: Record<string, string>;
 };
 
-export type CostEstimate = {
-  tier: PricingTier;
-  nodeCount: number;
-  coresPerNode: number;
-  memoryGBPerNode: number;
-  hourly: number;
-  monthly: number;
-};
+export type CostEstimate =
+  | { tier: "enterprise" }
+  | {
+      tier: Exclude<PricingTier, "enterprise">;
+      nodeCount: number;
+      coresPerNode: number;
+      memoryGBPerNode: number;
+      includesSentinel: boolean;
+      hourly: number;
+      monthly: number;
+    };
 
 export const getPricingTier = (productTierName?: string): PricingTier | null => {
   const name = (productTierName || "").toLowerCase();
@@ -62,19 +69,10 @@ const toPositiveInteger = (value: unknown): number | null => {
   return Number.isFinite(number) && number > 0 ? Math.floor(number) : null;
 };
 
-const getNodeCount = (requestParams: Record<string, unknown>, resourceName: string): number => {
-  const shards = toPositiveInteger(requestParams.clusterShards);
-  if (shards) {
-    const replicas = Number(requestParams.clusterReplicas ?? 1);
-    return shards * (1 + (Number.isFinite(replicas) && replicas >= 0 ? replicas : 1));
-  }
-  if (/cluster/i.test(resourceName)) return DEFAULT_CLUSTER_NODE_COUNT;
-  return toPositiveInteger(requestParams.numReplicas) ?? 1;
-};
-
 /**
- * Approximates an instance's price from its plan and form values. Returns null when the plan
- * isn't priced or the size can't be read from the selected values.
+ * Approximates an instance's price from its plan and form values. Enterprise returns no figures,
+ * since its pricing comes from the customer's agreement. Returns null when the plan isn't priced
+ * or the size can't be read from the selected values.
  */
 export const estimateInstanceCost = ({
   productTierName,
@@ -89,37 +87,54 @@ export const estimateInstanceCost = ({
 }): CostEstimate | null => {
   const tier = getPricingTier(productTierName);
   if (!tier) return null;
+  if (tier === "enterprise") return { tier };
 
   const paramsByKey = new Map(inputParameters.map((param) => [param.key, param]));
-  let coresPerNode = 0;
-  let memoryGBPerNode: number | null = null;
-
-  const memoryValue = requestParams.memoryRequestsAndLimits;
-  const instanceTypeValue = requestParams.nodeInstanceType;
+  const rates = TIER_RATES[tier];
 
   if (tier === "startup") {
+    const memoryValue = requestParams.memoryRequestsAndLimits;
     if (memoryValue === undefined || memoryValue === "") return null;
     const texts = getValueTexts(String(memoryValue), paramsByKey.get("memoryRequestsAndLimits"));
-    memoryGBPerNode = texts.map(parseMemoryGB).find((gb) => gb !== null) ?? null;
-  } else {
-    if (instanceTypeValue === undefined || instanceTypeValue === "") return null;
-    const texts = getValueTexts(String(instanceTypeValue), paramsByKey.get("nodeInstanceType"));
-    coresPerNode = texts.map(parseCores).find((cores) => cores !== null) ?? 0;
-    memoryGBPerNode = texts.map(parseMemoryGB).find((gb) => gb !== null) ?? null;
-    if (!coresPerNode) return null;
+    const memoryGB = texts.map(parseMemoryGB).find((gb) => gb !== null);
+    if (memoryGB === undefined || memoryGB === null) return null;
+
+    const hourly = memoryGB * rates.perGBHour;
+    return {
+      tier,
+      nodeCount: 1,
+      coresPerNode: 0,
+      memoryGBPerNode: memoryGB,
+      includesSentinel: false,
+      hourly,
+      monthly: hourly * HOURS_PER_MONTH,
+    };
   }
 
-  if (memoryGBPerNode === null) return null;
+  const instanceTypeValue = requestParams.nodeInstanceType;
+  if (instanceTypeValue === undefined || instanceTypeValue === "") return null;
+  const texts = getValueTexts(String(instanceTypeValue), paramsByKey.get("nodeInstanceType"));
+  const coresPerNode = texts.map(parseCores).find((cores) => cores !== null);
+  const memoryGBPerNode = texts.map(parseMemoryGB).find((gb) => gb !== null);
+  if (!coresPerNode || memoryGBPerNode === undefined || memoryGBPerNode === null) return null;
 
-  const nodeCount = tier === "startup" ? 1 : getNodeCount(requestParams, resourceName);
-  const rates = TIER_RATES[tier];
-  const hourly = nodeCount * (coresPerNode * rates.perCoreHour + memoryGBPerNode * rates.perGBHour);
+  const isCluster = /cluster/i.test(resourceName);
+  const replicas = toPositiveInteger(requestParams.numReplicas);
+  const includesSentinel = !isCluster && replicas !== null;
+  const nodeCount = isCluster ? DEFAULT_CLUSTER_NODE_COUNT : (replicas ?? 1);
+
+  const nodeHourly = coresPerNode * rates.perCoreHour + memoryGBPerNode * rates.perGBHour;
+  const sentinelHourly = includesSentinel
+    ? SENTINEL_CORES * rates.perCoreHour + SENTINEL_MEMORY_GB * rates.perGBHour
+    : 0;
+  const hourly = nodeCount * nodeHourly + sentinelHourly;
 
   return {
     tier,
     nodeCount,
     coresPerNode,
     memoryGBPerNode,
+    includesSentinel,
     hourly,
     monthly: hourly * HOURS_PER_MONTH,
   };

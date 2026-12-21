@@ -3,6 +3,14 @@ import { Text } from "components/Typography/Typography";
 
 import { CostEstimate, formatUSD, SENTINEL_CORES, SENTINEL_MEMORY_GB, TIER_RATES } from "../utils/costEstimate";
 
+const PRICING_DOCS_URL = "https://docs.falkordb.com/cloud";
+
+const PricingDocsLink = () => (
+  <a href={PRICING_DOCS_URL} target="_blank" rel="noopener noreferrer" className="text-purple-600 underline">
+    See pricing details
+  </a>
+);
+
 type InstanceCostEstimateProps = {
   estimate: CostEstimate | null;
 };
@@ -37,8 +45,9 @@ const InstanceCostEstimate = ({ estimate }: InstanceCostEstimateProps) => {
         <Text size="small" weight="semibold" color={colors.gray900}>
           Estimated Cost
         </Text>
-        <Text size="xsmall" weight="regular" color={colors.gray600} mt={1}>
-          This plan uses custom pricing. Check your agreement for the rates that apply to this instance.
+        <Text size="xsmall" weight="regular" color={colors.gray600} sx={{ mt: "8px" }}>
+          This plan uses custom pricing. Check your agreement for the rates that apply to this instance.{" "}
+          <PricingDocsLink />
         </Text>
       </div>
     );
@@ -65,8 +74,8 @@ const InstanceCostEstimate = ({ estimate }: InstanceCostEstimateProps) => {
           ~{formatUSD(estimate.monthly)}
         </Text>
       </div>
-      <Text size="xsmall" weight="regular" color={colors.gray500} mt={1}>
-        {getBreakdown(estimate)}. Monthly assumes 730 hours. Approximate; your invoice may differ.
+      <Text size="xsmall" weight="regular" color={colors.gray500} sx={{ mt: "8px" }}>
+        {getBreakdown(estimate)}. Monthly assumes 730 hours. Approximate; your invoice may differ. <PricingDocsLink />
       </Text>
     </div>
   );

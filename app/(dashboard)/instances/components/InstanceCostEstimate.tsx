@@ -5,8 +5,10 @@ import { Text } from "components/Typography/Typography";
 
 import { CostEstimate, formatUSD, SENTINEL_CORES, SENTINEL_MEMORY_GB, TIER_RATES } from "../utils/costEstimate";
 
-// Optional, set per deployment; the link is hidden when it's unset or not a safe URL
-const PRICING_DOCS_URL = getSafeExternalURL(process.env.NEXT_PUBLIC_PRICING_DOCS_URL);
+const DEFAULT_PRICING_DOCS_URL = "https://docs.falkordb.com/cloud";
+
+// Override per deployment; set it to an empty string to hide the link
+const PRICING_DOCS_URL = getSafeExternalURL(process.env.NEXT_PUBLIC_PRICING_DOCS_URL ?? DEFAULT_PRICING_DOCS_URL);
 
 const PricingDocsLink = () => {
   if (!PRICING_DOCS_URL) return null;

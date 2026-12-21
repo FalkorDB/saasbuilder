@@ -59,6 +59,9 @@ jobs:
       - name: Auth route tests
         run: yarn test:auth-routes
 
+      - name: Mail service logging tests
+        run: yarn test:mail-service-logging
+
       - name: Instance tab tests
         # The path is a glob: node --test reads the route folders' [brackets] as character classes.
         run: yarn test:instance-tabs

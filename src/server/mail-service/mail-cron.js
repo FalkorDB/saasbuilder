@@ -28,16 +28,38 @@ const { getPendingRevokePermissionsMailContentGCP } = require("./templates/pendi
 const { getPendingRestorePermissionsMailContentGCP } = require("./templates/pendingRestorePermissionsGCP");
 const { errorSummary } = require("../utils/errorSummary");
 
+const { logger } = require("../utils/logger");
+const { eventSummary } = require("./eventSummary");
+
+// Pending events are listed again on every cycle until they are acknowledged, so a warning about an event that is
+// never sent would repeat every 30 seconds. Remember which events were already reported; cap the set so it can't grow
+// without bound in a long-running process.
+const MAX_REPORTED_EVENTS = 5000;
+const reportedEventIDs = new Set();
+
+function reportOnce(eventID, report) {
+  if (reportedEventIDs.has(eventID)) return;
+  if (reportedEventIDs.size >= MAX_REPORTED_EVENTS) reportedEventIDs.clear();
+  reportedEventIDs.add(eventID);
+  report();
+}
+
 let isRunning = false;
 
 function startMailServiceCron() {
   let mailTransporter = null;
 
   async function mailService() {
-    if (isRunning) return;
+    if (isRunning) {
+      logger.debug("mail cycle skipped, previous cycle still running");
+      return;
+    }
 
+    const startedAt = Date.now();
+    let stage = "smtp-verify";
     try {
       isRunning = true;
+      logger.debug("mail cycle started");
       if (mailTransporter === null) {
         mailTransporter = nodemailer.createTransport(getNodeMailerConfig());
       }
@@ -45,13 +67,22 @@ function startMailServiceCron() {
       const environmentType = getEnvironmentType();
 
       //Fetch all events
+      stage = "list-events";
       const eventsResponse = await getEventsList(environmentType);
       const events = eventsResponse.data.events || [];
+      if (events.length === 0) {
+        logger.debug("mail cycle complete, no pending events", { durationMs: Date.now() - startedAt });
+        return;
+      }
+
+      stage = "provider-org-details";
       const orgDetailsResponse = await getProviderOrgDetails();
       const orgLogoURL = orgDetailsResponse.data.orgLogoURL;
       const orgSupportEmail = orgDetailsResponse.data.orgSupportEmail;
 
+      stage = "send-mails";
       const mailPromises = [];
+      const counts = { sent: 0, sendFailed: 0, ackFailed: 0, skipped: 0, renderFailed: 0 };
 
       for (const event of events) {
         try {
@@ -133,7 +164,9 @@ function startMailServiceCron() {
               } else if (event?.eventPayload?.connect_cfn_url) {
                 mailContent = await getPendingRestorePermissionsMailContentAWS(event, orgLogoURL, orgSupportEmail);
               } else {
-                console.warn(`Connection event missing cloud provider signature: ${event.eventID}`);
+                reportOnce(event.eventID, () =>
+                  logger.warn("event skipped, missing cloud provider signature", eventSummary(event))
+                );
               }
               break;
             }
@@ -143,7 +176,9 @@ function startMailServiceCron() {
               } else if (event?.eventPayload?.disconnect_cfn_url) {
                 mailContent = await getPendingRevokePermissionsMailContentAWS(event, orgLogoURL, orgSupportEmail);
               } else {
-                console.warn(`Connection event missing cloud provider signature: ${event.eventID}`);
+                reportOnce(event.eventID, () =>
+                  logger.warn("event skipped, missing cloud provider signature", eventSummary(event))
+                );
               }
               break;
             }
@@ -153,7 +188,9 @@ function startMailServiceCron() {
               } else if (event?.eventPayload?.disconnect_cfn_url) {
                 mailContent = await getDisconnectedAccountCompleteMailContentAWS(event, orgLogoURL, orgSupportEmail);
               } else {
-                console.warn(`Connection event missing cloud provider signature: ${event.eventID}`);
+                reportOnce(event.eventID, () =>
+                  logger.warn("event skipped, missing cloud provider signature", eventSummary(event))
+                );
               }
               break;
             }
@@ -164,16 +201,25 @@ function startMailServiceCron() {
               } else if (event?.eventPayload?.connect_cfn_url) {
                 mailContent = await getConnectedAccountCompleteMailContentAWS(event, orgLogoURL, orgSupportEmail);
               } else {
-                console.warn(`Connection event missing cloud provider signature: ${event.eventID}`);
+                reportOnce(event.eventID, () =>
+                  logger.warn("event skipped, missing cloud provider signature", eventSummary(event))
+                );
               }
               break;
             }
 
             default:
+              reportOnce(event.eventID, () =>
+                logger.warn("event skipped, unsupported event type", eventSummary(event))
+              );
               break;
           }
 
-          if (mailContent) {
+          if (!mailContent) {
+            counts.skipped++;
+            // Templates return no content when the event lacks a field they need (an email address, a token).
+            reportOnce(event.eventID, () => logger.warn("event skipped, mail content incomplete", eventSummary(event)));
+          } else {
             //use address configured in MAIL_FROM. If not configured fallback to MAIL_USER_EMAIL
             const fromEmailAddress = process.env.MAIL_FROM || process.env.MAIL_USER_EMAIL;
 
@@ -185,43 +231,50 @@ function startMailServiceCron() {
                 subject: mailContent.subject,
                 html: mailContent.message,
               })
-              .then(async () => {
-                //call backend api
-                await acknowledgeEvent(event.eventID);
-                console.log("Event acknowledged", event);
-              })
-              .catch((error) => {
-                console.error(
-                  `Failed to send mail for event: ${event.eventType}, eventID: ${event.eventID}, to: ${mailContent.recepientEmail}`,
-                  error
-                );
-              });
+              .then(
+                async () => {
+                  try {
+                    //call backend api
+                    await acknowledgeEvent(event.eventID);
+                    counts.sent++;
+                    logger.info("mail sent and event acknowledged", eventSummary(event));
+                  } catch (error) {
+                    // The mail went out, but the event stays pending, so the next cycle sends it again.
+                    counts.ackFailed++;
+                    logger.error("mail sent but event acknowledgement failed, it will be sent again", {
+                      ...eventSummary(event),
+                      error: errorSummary(error),
+                    });
+                  }
+                },
+                (error) => {
+                  counts.sendFailed++;
+                  logger.error("mail send failed", { ...eventSummary(event), error: errorSummary(error) });
+                }
+              );
             mailPromises.push(mailPromise);
           }
         } catch (error) {
-          console.error("Mail error", errorSummary(error));
+          counts.renderFailed++;
+          logger.error("mail content could not be built", { ...eventSummary(event), error: errorSummary(error) });
         }
       }
 
-      await Promise.all(mailPromises)
-        .then(() => {
-          if (mailPromises.length === events.length && events.length > 0)
-            console.log("All mails sent and events acknowledged");
-        })
-        .finally(() => {
-          isRunning = false;
-        });
+      await Promise.all(mailPromises);
+      // Skipped events stay pending and come back every cycle; they were reported once above, so a cycle that only
+      // skipped events is logged at debug level to keep it from repeating every 30 seconds.
+      const failed = counts.sendFailed + counts.ackFailed + counts.renderFailed;
+      const level = failed > 0 ? "warn" : counts.sent > 0 ? "info" : "debug";
+      logger[level]("mail cycle complete", { events: events.length, ...counts, durationMs: Date.now() - startedAt });
     } catch (error) {
+      logger.error("mail cycle failed", { stage, error: errorSummary(error), durationMs: Date.now() - startedAt });
+    } finally {
       isRunning = false;
-      console.error("Mail service error:", error);
-      console.error(error?.response?.data);
     }
   }
   //run cron job after every 30 seconds
-  cron.schedule("*/30 * * * * *", function () {
-    console.log("Running mail service cron job");
-    mailService();
-  });
+  cron.schedule("*/30 * * * * *", mailService);
+  logger.info("mail service cron started", { schedule: "*/30 * * * * *" });
 }
 
 module.exports = { startMailServiceCron };

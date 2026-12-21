@@ -5,14 +5,15 @@ dotenv.config({
 });
 const { startMailServiceCron } = require("./src/server/mail-service/mail-cron");
 const verifyEnvironmentVariables = require("./src/server/utils/verifyEnvironmentVariables");
+const { logger } = require("./src/server/utils/logger");
 
 (async () => {
   const { isVerified, envVariablesStatus } = await verifyEnvironmentVariables();
 
-  console.log("Environment variables status", envVariablesStatus);
+  logger.info("environment variables status", { envVariablesStatus });
   if (isVerified) {
     startMailServiceCron();
   } else {
-    console.error("Mail service cron not started");
+    logger.error("mail service cron not started, environment variables could not be verified", { envVariablesStatus });
   }
 })();

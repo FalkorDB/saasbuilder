@@ -2,6 +2,7 @@ const axios = require("../axios");
 const ProviderAuthError = require("../utils/ProviderAuthError");
 const withProviderTokenExpirationHanding = require("../utils/withProviderTokenExpirationHandling");
 const { errorSummary } = require("../utils/errorSummary");
+const { logger } = require("../utils/logger");
 
 //These apis are supposed to be used on the nextjs server
 //The customer user apis require provider's jwt token to be present in the headers for auth
@@ -69,10 +70,11 @@ function customerUserResetPassword(payload, ipHeaders = {}) {
 
 function getProviderOrgDetails() {
   return axios.get("/user").catch((error) => {
-    console.error("getProviderOrgDetails error", errorSummary(error));
+    // A 401 means the provider token expired; withProviderTokenExpirationHanding refreshes it and retries.
     if (error.response && error.response.status === 401) {
       throw new ProviderAuthError();
     } else {
+      logger.error("provider org details request failed", { error: errorSummary(error) });
       throw error;
     }
   });

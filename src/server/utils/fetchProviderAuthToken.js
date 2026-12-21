@@ -1,6 +1,7 @@
 const axios = require("../axios");
 const ProviderAuthError = require("./ProviderAuthError");
 const { errorSummary } = require("./errorSummary");
+const { logger } = require("./logger");
 
 function fetchProviderAuthToken() {
   const signInPayload = {
@@ -18,7 +19,7 @@ function fetchProviderAuthToken() {
   }
 
   return axios.post("/signin", signInPayload).catch((error) => {
-    console.error("Provider sign in failure", errorSummary(error));
+    logger.error("provider sign in failed", { error: errorSummary(error) });
     throw new ProviderAuthError();
   });
 }

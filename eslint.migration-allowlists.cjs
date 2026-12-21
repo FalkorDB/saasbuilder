@@ -663,10 +663,7 @@ const guardrailAllowlists = {
   "no-console": [
     "app/(public)/idp-auth/page.tsx",
     "src/components/ResourceInstance/Logs/Logs.jsx",
-    "src/server/api/events.js",
-    "src/server/mail-service/mail-cron.js",
     "src/server/utils/verifyEnvironmentVariables.js",
-    "src/server/utils/withProviderTokenExpirationHandling.js",
   ],
   "@typescript-eslint/no-explicit-any": [
     "app/(dashboard)/audit-logs/hooks/useAuditLogs.ts",

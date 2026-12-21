@@ -10,7 +10,8 @@ function getEventsList(environmentType) {
   }
 
   return axios.get("/fleet/events", { params: queryParams }).catch((error) => {
-    console.log("List events error");
+    // Callers log the failure. A 401 means the provider token expired; withProviderTokenExpirationHanding refreshes
+    // it and retries.
     if (error.response && error.response.status === 401) {
       throw new ProviderAuthError();
     } else {
@@ -21,7 +22,8 @@ function getEventsList(environmentType) {
 
 function acknowledgeEvent(eventID) {
   return axios.delete(`/fleet/events/${eventID}`).catch((error) => {
-    console.log("Acknowledge event error");
+    // Callers log the failure. A 401 means the provider token expired; withProviderTokenExpirationHanding refreshes
+    // it and retries.
     if (error.response && error.response.status === 401) {
       throw new ProviderAuthError();
     } else {

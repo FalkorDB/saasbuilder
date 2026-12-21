@@ -42,9 +42,11 @@ import {
   getSubscriptionDeploymentOffering,
   getSubscriptionDeploymentValues,
 } from "../utils";
+import { estimateInstanceCost } from "../utils/costEstimate";
 import { filterInstanceTypesByProvider, sortInstanceTypes } from "../utils/instanceTypeUtils";
 import { isExistingVpcSupported } from "../vpcCapabilities";
 
+import InstanceCostEstimate from "./InstanceCostEstimate";
 import {
   getDeploymentConfigurationFields,
   getNetworkConfigurationFields,
@@ -1345,6 +1347,32 @@ const InstanceForm = ({
     [standardInformationFields, networkConfigurationFields, deploymentConfigurationFields]
   );
 
+  const resourceIdForEstimate = selectedInstance?.resourceID || values.resourceId;
+  const resourceNameForEstimate = resources.find((resource) => resource.id === resourceIdForEstimate)?.name;
+  const costEstimate = useMemo(
+    () =>
+      // The node count depends on the resource type, so wait until the resource is known
+      !resourceNameForEstimate
+        ? null
+        : estimateInstanceCost({
+            productTierName: offering?.productTierName,
+            resourceName: resourceNameForEstimate,
+            requestParams: (values.requestParams || {}) as Record<string, unknown>,
+            inputParameters: filterSchemaByCloudProvider(
+              [...(resourceModifySchema?.inputParameters || []), ...(resourceCreateSchema?.inputParameters || [])],
+              values.cloudProvider
+            ),
+          }),
+    [
+      offering?.productTierName,
+      resourceNameForEstimate,
+      values.requestParams,
+      values.cloudProvider,
+      resourceModifySchema,
+      resourceCreateSchema,
+    ]
+  );
+
   if (isFetchingServiceOfferings || isFetchingSubscriptions || !initialValues) {
     return <LoadingSpinner />;
   }
@@ -1401,6 +1429,8 @@ const InstanceForm = ({
           </div>
 
           <PreviewCard formData={formData} sections={sections} />
+
+          <InstanceCostEstimate estimate={costEstimate} />
 
           <div
             style={{

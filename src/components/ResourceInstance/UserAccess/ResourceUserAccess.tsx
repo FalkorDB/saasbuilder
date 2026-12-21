@@ -25,7 +25,10 @@ import {
   ACLPresetKey,
   ALLOWED_ACL_COMMANDS,
   findPresetByAcl,
+  getInvalidKeyTokens,
+  getKeyRestrictedViolations,
   getPresetAcl,
+  isPresetAllowed,
   parseAcl,
   validateAclCommands,
 } from "src/components/ResourceInstance/UserAccess/constants/aclPresets";
@@ -270,19 +273,37 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
               return;
             }
 
-            if (selectedPreset === "custom" && customCommands.length === 0) {
+            // Custom entries are checked as typed too, token by token, so tokens parseAcl drops (on, off)
+            // can't skip the allowlist, even inside an entry such as "+CLIENT|LIST off".
+            const customTokens = customCommands.flatMap((entry) => entry.trim().split(/\s+/).filter(Boolean));
+
+            if (selectedPreset === "custom" && customTokens.length === 0) {
               snackbar.showError("Please select at least one command");
               return;
             }
 
-            if (selectedPreset === "custom") {
-              const invalid = validateAclCommands(customCommands);
-              if (invalid.length > 0) {
-                snackbar.showError(
-                  `Invalid command${invalid.length > 1 ? "s" : ""}: ${invalid.join(", ")}. Commands must match an allowed command or be a valid subcommand (e.g. +CLIENT|LIST).`
-                );
-                return;
-              }
+            const resolved = parseAcl(acl);
+            const invalid = Array.from(
+              new Set([
+                ...validateAclCommands(resolved.commands),
+                ...(selectedPreset === "custom"
+                  ? [...validateAclCommands(customTokens), ...getInvalidKeyTokens(customKeys)]
+                  : []),
+              ])
+            );
+            if (invalid.length > 0) {
+              snackbar.showError(
+                `Invalid command${invalid.length > 1 ? "s" : ""}: ${invalid.join(", ")}. Commands must match an allowed command or be a valid subcommand (e.g. +CLIENT|LIST).`
+              );
+              return;
+            }
+
+            const keyRestricted = getKeyRestrictedViolations(acl);
+            if (keyRestricted.length > 0) {
+              snackbar.showError(
+                `${keyRestricted.join(", ")} can only be granted with read access to all keys (~*), because ${keyRestricted.length > 1 ? "they expose" : "it exposes"} every key.`
+              );
+              return;
             }
 
             if (dialog.type === "add") {
@@ -363,11 +384,14 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
                 }}
                 fullWidth
               >
-                {ACL_PRESETS.map((preset) => (
-                  <MenuItem key={preset.key} value={preset.key}>
-                    {preset.label}
-                  </MenuItem>
-                ))}
+                {ACL_PRESETS.map((preset) => {
+                  const allowed = isPresetAllowed(preset);
+                  return (
+                    <MenuItem key={preset.key} value={preset.key} disabled={!allowed}>
+                      {allowed ? preset.label : `${preset.label} (uses commands not allowed here)`}
+                    </MenuItem>
+                  );
+                })}
                 <MenuItem value="custom">Custom</MenuItem>
               </Select>
             </FieldContainer>

@@ -32,16 +32,21 @@ const { logger } = require("../utils/logger");
 const { eventSummary } = require("./eventSummary");
 
 // Pending events are listed again on every cycle until they are acknowledged, so a warning about an event that is
-// never sent would repeat every 30 seconds. Remember which events were already reported; cap the set so it can't grow
-// without bound in a long-running process.
-const MAX_REPORTED_EVENTS = 5000;
+// never sent would repeat every 30 seconds. Remember which events were already reported. Each cycle forgets the ones
+// that are no longer pending, so the set never holds more IDs than the pending list and needs no cap.
 const reportedEventIDs = new Set();
 
 function reportOnce(eventID, report) {
   if (reportedEventIDs.has(eventID)) return;
-  if (reportedEventIDs.size >= MAX_REPORTED_EVENTS) reportedEventIDs.clear();
   reportedEventIDs.add(eventID);
   report();
+}
+
+function forgetEventsNoLongerPending(events) {
+  const pendingIDs = new Set(events.map((event) => event?.eventID));
+  for (const eventID of reportedEventIDs) {
+    if (!pendingIDs.has(eventID)) reportedEventIDs.delete(eventID);
+  }
 }
 
 let isRunning = false;
@@ -70,6 +75,7 @@ function startMailServiceCron() {
       stage = "list-events";
       const eventsResponse = await getEventsList(environmentType);
       const events = eventsResponse.data.events || [];
+      forgetEventsNoLongerPending(events);
       if (events.length === 0) {
         logger.debug("mail cycle complete, no pending events", { durationMs: Date.now() - startedAt });
         return;

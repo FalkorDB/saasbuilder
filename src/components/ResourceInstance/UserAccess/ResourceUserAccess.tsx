@@ -273,18 +273,21 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
               return;
             }
 
-            if (selectedPreset === "custom" && customCommands.length === 0) {
+            // Custom entries are checked as typed too, token by token, so tokens parseAcl drops (on, off)
+            // can't skip the allowlist, even inside an entry such as "+CLIENT|LIST off".
+            const customTokens = customCommands.flatMap((entry) => entry.trim().split(/\s+/).filter(Boolean));
+
+            if (selectedPreset === "custom" && customTokens.length === 0) {
               snackbar.showError("Please select at least one command");
               return;
             }
 
             const resolved = parseAcl(acl);
-            // Custom entries are checked as typed too, so tokens parseAcl drops (on, off) can't skip the allowlist.
             const invalid = Array.from(
               new Set([
                 ...validateAclCommands(resolved.commands),
                 ...(selectedPreset === "custom"
-                  ? [...validateAclCommands(customCommands), ...getInvalidKeyTokens(customKeys)]
+                  ? [...validateAclCommands(customTokens), ...getInvalidKeyTokens(customKeys)]
                   : []),
               ])
             );

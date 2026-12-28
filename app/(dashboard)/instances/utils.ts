@@ -21,6 +21,7 @@ import {
 } from "src/types/resourceInstance";
 import { TierVersionSet } from "src/types/tier-version-set";
 import { getHighestPermissionSubscription, isSubscriptionWriteRole } from "src/utils/consumptionSubscriptionAdminRBAC";
+import { getRegionFlag } from "src/utils/getRegionFlag";
 import { getResultParams } from "src/utils/instance";
 
 import { loadStatusLabel, loadStatusMap } from "./constants";
@@ -191,7 +192,7 @@ export const getRegionMenuItems = (offering?: ServiceOffering, cloudProvider?: C
     // @ts-ignore
     offering.azureRegions?.forEach((region: string) => {
       menuItems.push({
-        label: `${fromProvider(region, "AZURE").flag} ${region}`,
+        label: `${getRegionFlag(region, "azure")} ${region}`,
         value: region,
       });
     });

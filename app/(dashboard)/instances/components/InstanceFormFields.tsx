@@ -1,7 +1,6 @@
 import ArrowOutwardIcon from "@mui/icons-material/ArrowOutward";
 import { Box, Skeleton } from "@mui/material";
 import SubscriptionMenu from "app/(dashboard)/components/SubscriptionMenu/SubscriptionMenu";
-import { fromProvider } from "cloud-regions-country-flags";
 import Link from "next/link";
 
 import { Field } from "src/components/DynamicForm/types";
@@ -18,6 +17,7 @@ import { ResourceInstance } from "src/types/resourceInstance";
 import { APIEntity, ServiceOffering } from "src/types/serviceOffering";
 import { Subscription } from "src/types/subscription";
 import { TierVersionSet } from "src/types/tier-version-set";
+import { getRegionFlag } from "src/utils/getRegionFlag";
 import { getResultParams } from "src/utils/instance";
 
 import CloudProviderRadio from "../../components/CloudProviderRadio/CloudProviderRadio";
@@ -612,7 +612,7 @@ export const getStandardInformationFields = (
       disabled: formMode !== "create",
       previewValue:
         values.region && values.cloudProvider
-          ? `${fromProvider(values.region, values.cloudProvider.toUpperCase()).flag} ${values.region}`
+          ? `${getRegionFlag(values.region, values.cloudProvider)} ${values.region}`
           : null,
       onChange: () => {
         setFieldValue("requestParams.cloudNativeNetworkId", "");

@@ -1,9 +1,8 @@
-import { fromProvider } from "cloud-regions-country-flags";
+import { getRegionFlag } from "src/utils/getRegionFlag";
 
 const RegionIcon = (props) => {
   if (props.region && props.provider) {
-    const region = fromProvider(props.region, props.provider.toUpperCase());
-    return region.flag;
+    return getRegionFlag(props.region, props.provider);
   }
 
   return (

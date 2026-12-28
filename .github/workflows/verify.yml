@@ -4,10 +4,14 @@ on:
   pull_request:
     branches:
       - master
+      - staging
+      - main
     types: [opened, synchronize, reopened]
   push:
     branches:
       - master
+      - staging
+      - main
 
 permissions:
   contents: read

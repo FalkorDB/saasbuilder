@@ -54,6 +54,21 @@ test("signs out when the session can't be refreshed", async () => {
   assert.deepEqual(redirects, ["/signin"]);
 });
 
+test("signs out once when parallel requests can't refresh the session", async () => {
+  replies = {
+    "/api/x": [reply(401)],
+    "/api/y": [reply(401)],
+    "/api/refresh-token": [reply(401)],
+    "/api/logout": [reply(200)],
+  };
+
+  const results = await Promise.allSettled([requestJSONWithAuth("/api/x"), requestJSONWithAuth("/api/y")]);
+
+  assert.ok(results.every((result) => result.status === "rejected" && isStatus(401)(result.reason)));
+  assert.equal(requests.filter((request) => request === "POST /api/logout").length, 1);
+  assert.deepEqual(redirects, ["/signin"]);
+});
+
 test("stays signed in when only the retry fails", async () => {
   replies = { "/api/x": [reply(401), reply(401)], "/api/refresh-token": [reply(200)] };
 

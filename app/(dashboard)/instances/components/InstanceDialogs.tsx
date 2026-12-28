@@ -5,6 +5,7 @@ import { Box } from "@mui/material";
 import FullScreenDrawer from "app/(dashboard)/components/FullScreenDrawer/FullScreenDrawer";
 import { canTakeFinalSnapshotBeforeDeletion } from "app/(dashboard)/instance-snapshots/utils";
 
+import { postInstanceDeletionReason } from "src/api/instanceDeletionReason";
 import { $api } from "src/api/query";
 import GenerateTokenDialog from "src/components/GenerateToken/GenerateTokenDialog";
 import DeleteCircleIcon from "src/components/Icons/DeleteCircle/DeleteCircleIcon";
@@ -144,17 +145,11 @@ const InstanceDialogs: React.FC<InstanceDialogsProps> = ({
   const handleDeletionReasonConfirm = async (reason: string) => {
     setIsDeletionReasonLoading(true);
     try {
-      await fetch("/api/instance-deletion-reason", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      await postInstanceDeletionReason(
+        { instanceId: instance?.id, reason, userId: userData?.id },
         // Fail open: a slow or hung webhook must never block the deletion flow
-        signal: AbortSignal.timeout(DELETION_REASON_TIMEOUT_MS),
-        body: JSON.stringify({
-          instanceId: instance?.id,
-          reason,
-          userId: userData?.id,
-        }),
-      });
+        AbortSignal.timeout(DELETION_REASON_TIMEOUT_MS)
+      );
     } catch {
       // Silently ignore webhook errors — deletion should proceed regardless
     } finally {

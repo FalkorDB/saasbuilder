@@ -17,6 +17,7 @@ import Radio from "src/components/FormElementsv2/Radio/Radio";
 import TextField from "src/components/FormElementsv2/TextField/TextField";
 import DeleteCircleIcon from "src/components/Icons/DeleteCircle/DeleteCircleIcon";
 import { Text } from "src/components/Typography/Typography";
+import { colors } from "src/themeConfig";
 import Button from "components/Button/Button";
 
 const Dialog = styled(MuiDialog)(() => ({
@@ -45,10 +46,10 @@ const StyledFormControlLabel = styled(FormControlLabel)(() => ({
   margin: 0,
   paddingTop: "8px",
   paddingBottom: "8px",
-  borderBottom: "1px solid #EAECF0",
+  borderBottom: `1px solid ${colors.gray200}`,
   width: "100%",
   "&:first-of-type": {
-    borderTop: "1px solid #EAECF0",
+    borderTop: `1px solid ${colors.gray200}`,
   },
   "& .MuiRadio-root": {
     padding: "0 8px 0 0",
@@ -162,15 +163,15 @@ const DeletionReasonDialog: FC<DeletionReasonDialogProps> = ({
               control={<Radio />}
               label={
                 <Stack width="100%">
-                  <Text size="small" weight="semibold" color="#344054">
+                  <Text size="small" weight="semibold" color="gray.700">
                     {reason.label}
                   </Text>
-                  {reason.description && (
-                    <Text size="small" weight="regular" color="#667085">
+                  {!!reason.description && (
+                    <Text size="small" weight="regular" color="gray.500">
                       {reason.description}
                     </Text>
                   )}
-                  {reason.value === "other" && isOtherSelected && (
+                  {reason.value === "other" && !!isOtherSelected && (
                     <TextField
                       placeholder="Please specify your reason"
                       value={otherText}
@@ -198,12 +199,12 @@ const DeletionReasonDialog: FC<DeletionReasonDialogProps> = ({
           size="large"
           variant="contained"
           disabled={isConfirmDisabled}
-          bgColor="#D92D20"
-          fontColor="#FFFFFF"
+          bgColor={colors.error700}
+          fontColor={colors.white}
           onClick={handleConfirm}
           data-testid="deletion-reason-confirm-button"
         >
-          Next {isLoading && <LoadingSpinnerSmall />}
+          Next {!!isLoading && <LoadingSpinnerSmall />}
         </Button>
       </DialogActions>
     </Dialog>

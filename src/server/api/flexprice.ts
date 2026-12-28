@@ -1,3 +1,4 @@
+import { fetchTextWithTimeout } from "src/api/fetchTextWithTimeout";
 import type { FlexpriceUsageGroupByKey } from "src/constants/flexpriceUsage";
 import getSafeExternalURL from "src/utils/getSafeExternalURL";
 
@@ -58,15 +59,10 @@ function getFlexpriceBaseURL() {
   return baseURL.replace(/\/+$/, "");
 }
 
-/**
- * Fetches a url and reads its body, both under the same timeout,
- * so a stalled response body also maps to a retryable 504.
- */
+// A timeout, including a stalled response body, maps to a 504
 async function fetchWithTimeout(url: string, init: Parameters<typeof fetch>[1]) {
   try {
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    const body = await response.text();
-    return { ok: response.ok, status: response.status, body };
+    return await fetchTextWithTimeout(url, init, REQUEST_TIMEOUT_MS);
   } catch (error) {
     if (error?.name === "TimeoutError" || error?.name === "AbortError") {
       throw new FlexpriceError("Billing service timed out. Please retry", 504);

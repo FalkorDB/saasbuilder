@@ -44,7 +44,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       headers["Content-Type"] = req.headers["content-type"];
     }
 
-    const fetchOptions: RequestInit = {
+    const fetchOptions: NonNullable<Parameters<typeof fetch>[1]> = {
       method: req.method,
       headers,
     };

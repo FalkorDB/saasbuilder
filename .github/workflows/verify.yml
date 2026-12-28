@@ -63,6 +63,9 @@ jobs:
         # The path is a glob: node --test reads the route folders' [brackets] as character classes.
         run: yarn test:instance-tabs
 
+      - name: Region flag tests
+        run: yarn test:region-flags
+
       - name: HAR and tracked auth guard
         # A fork can run this with no private HAR submodule access.
         run: yarn check:har-secrets

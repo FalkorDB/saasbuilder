@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import axios from "axios";
 
 import { forceLogout } from "src/api/forceLogout";
 import { refreshAuth } from "src/api/refreshAuth";
+import { ApiRequestError, requestJSON } from "src/api/requestJSON";
 import type { FlexpriceUsageGroupByKey } from "src/constants/flexpriceUsage";
 import type { FlexpriceUsage, FlexpriceUsageWindowSize } from "src/server/api/flexprice";
 import { getBillingRoute } from "src/utils/routes";
@@ -41,26 +41,21 @@ export function useRedirectToBillingInFlexpriceMode() {
 export function useFlexpriceStatus() {
   return useQuery({
     queryKey: ["flexprice-status"],
-    queryFn: async () => {
-      const response = await axios.get<FlexpriceStatus>("/api/flexprice/status");
-      return response.data;
-    },
+    queryFn: () => requestJSON<FlexpriceStatus>("/api/flexprice/status"),
     staleTime: Infinity,
   });
 }
 
-const fetchUsage = async (params: FlexpriceUsageParams, signal: AbortSignal) => {
-  const response = await axios.post<FlexpriceUsage>("/api/flexprice/usage", params, { signal });
-  return response.data;
-};
+const fetchUsage = (params: FlexpriceUsageParams, signal: AbortSignal) =>
+  requestJSON<FlexpriceUsage>("/api/flexprice/usage", { method: "POST", body: params, signal });
 
-const isUnauthorized = (error: unknown) => axios.isAxiosError(error) && error.response?.status === 401;
+const isUnauthorized = (error: unknown) => error instanceof ApiRequestError && error.status === 401;
 
 // Retry network errors and server failures once; client errors and timeouts (already 10s) won't change
 const isRetryable = (error: unknown) => {
-  if (!axios.isAxiosError(error)) return false;
-  const status = error.response?.status;
-  return status === undefined || (status >= 500 && status !== 504);
+  // fetch rejects with a TypeError when the network fails
+  if (!(error instanceof ApiRequestError)) return error instanceof TypeError;
+  return error.status >= 500 && error.status !== 504;
 };
 
 async function fetchUsageWithAuthRecovery(params: FlexpriceUsageParams, signal: AbortSignal) {

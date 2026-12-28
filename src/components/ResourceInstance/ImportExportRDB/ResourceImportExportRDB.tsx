@@ -3,7 +3,7 @@ import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import PauseCircleOutlineIcon from "@mui/icons-material/PauseCircleOutline";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
-import { Box, DialogContent, IconButton, LinearProgress, Link, Stack, Tooltip } from "@mui/material";
+import { Box, DialogContent, IconButton, Link, Stack } from "@mui/material";
 import { styled } from "@mui/system";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import useInstances from "app/(dashboard)/instances/hooks/useInstances";
@@ -26,6 +26,7 @@ import {
   type ScheduleType,
   uploadFile,
 } from "src/api/falkordb";
+import { getApiErrorMessage } from "src/api/requestJSON";
 import Button from "src/components/Button/Button";
 import DataGrid from "src/components/DataGrid/DataGrid";
 import ConfirmationDialog from "src/components/Dialog/ConfirmationDialog";
@@ -42,9 +43,11 @@ import Radio, { RadioGroup } from "src/components/FormElementsv2/Radio/Radio";
 import Select from "src/components/FormElementsv2/Select/Select";
 import TextField from "src/components/FormElementsv2/TextField/TextField";
 import DeleteCircleIcon from "src/components/Icons/DeleteCircle/DeleteCircleIcon";
+import LinearProgress from "src/components/LinearProgress/LinearProgress";
 import TasksTableHeader from "src/components/ResourceInstance/ImportExportRDB/components/TasksTableHeader";
 import useTasks, { TaskBase } from "src/components/ResourceInstance/ImportExportRDB/hooks/useTasks";
 import StatusChip from "src/components/StatusChip/StatusChip";
+import Tooltip from "src/components/Tooltip/Tooltip";
 import { Text } from "src/components/Typography/Typography";
 import { getResourceInstanceTaskStatusStylesAndLabel } from "src/constants/statusChipStyles/resourceInstanceTaskStatus";
 import { getResourceInstanceTaskTypeStatusStylesAndLabel } from "src/constants/statusChipStyles/resourceInstanceTaskTypeStatus";
@@ -282,10 +285,10 @@ const renderInstanceOption = (instance: ResourceInstance) => {
 
   return (
     <Stack gap="2px" minWidth={0}>
-      <Text size="xsmall" weight="regular" color="#667085" ellipsis>
+      <Text size="xsmall" weight="regular" color="gray.500" ellipsis>
         {instanceId}
       </Text>
-      <Text size="small" weight="medium" color="#101828" ellipsis>
+      <Text size="small" weight="medium" color="gray.900" ellipsis>
         {details}
       </Text>
     </Stack>
@@ -344,7 +347,13 @@ const getSourceInstanceRoute = (
   });
 };
 
-function ResourceImportExportRDB(props) {
+type ResourceImportExportRDBProps = {
+  instanceId: string;
+  status?: string;
+  productTierName?: string;
+};
+
+const ResourceImportExportRDB = (props: ResourceImportExportRDBProps) => {
   const snackbar = useSnackbar();
   const { subscriptionsObj } = useGlobalData();
   const { instanceId, productTierName, status } = props;
@@ -361,8 +370,8 @@ function ResourceImportExportRDB(props) {
   const [scheduleType, setScheduleType] = useState<ScheduleType>("RDBExport");
   const [scheduleExportTargetType, setScheduleExportTargetType] = useState<RDBScheduleExportTargetType>("gcs");
 
-  const scheduleAllowedTiers = useMemo(getConfiguredScheduleAllowedTiers, []);
-  const maxExportSchedules = useMemo(getConfiguredMaxExportSchedules, []);
+  const scheduleAllowedTiers = useMemo(() => getConfiguredScheduleAllowedTiers(), []);
+  const maxExportSchedules = useMemo(() => getConfiguredMaxExportSchedules(), []);
   const isSchedulesAvailable = Boolean(productTierName && scheduleAllowedTiers.includes(productTierName));
 
   const closeDialog = () => {
@@ -384,7 +393,7 @@ function ResourceImportExportRDB(props) {
     queryKey: ["get-rdb-schedules", instanceId],
     queryFn: async () => {
       const response = await getSchedules({ instanceId });
-      return response.data.data;
+      return response.data;
     },
     enabled: dialog.open && dialog.type === "schedules",
     refetchOnWindowFocus: false,
@@ -437,7 +446,7 @@ function ResourceImportExportRDB(props) {
 
       return (
         <Link href={sourceInstanceRoute} underline="hover">
-          <Text color="#2E90FA" ellipsis>
+          <Text color={colors.blue600} ellipsis>
             {sourceInstanceId}
           </Text>
         </Link>
@@ -469,7 +478,7 @@ function ResourceImportExportRDB(props) {
 
       return (
         <Link href={sourceInstanceRoute} underline="hover">
-          <Text color="#2E90FA" ellipsis>
+          <Text color={colors.blue600} ellipsis>
             {sourceInstanceId}
           </Text>
         </Link>
@@ -486,7 +495,7 @@ function ResourceImportExportRDB(props) {
       snackbar.showSuccess(`Export task submitted successfully`);
     },
     onError: (error) => {
-      snackbar.showError(`Error: ${(error as any).response?.data?.message ?? error}`);
+      snackbar.showError(`Error: ${getApiErrorMessage(error) ?? error}`);
     },
   });
 
@@ -502,8 +511,8 @@ function ResourceImportExportRDB(props) {
         throw new Error("Unable to prepare RDB file upload");
       }
 
-      await uploadFile(uploadUrl, vars.file, (progressEvent) => {
-        setUploadProgress(Math.floor((progressEvent.progress ?? 0) * 100));
+      await uploadFile(uploadUrl, vars.file, (fraction) => {
+        setUploadProgress(Math.floor(fraction * 100));
       });
 
       await postInstanceImportRdbConfirmUpload(instanceId, taskId);
@@ -514,7 +523,7 @@ function ResourceImportExportRDB(props) {
       snackbar.showSuccess(`Import task submitted successfully`);
     },
     onError: (error) => {
-      snackbar.showError(`Error: ${(error as any).response?.data?.message ?? error}`);
+      snackbar.showError(`Error: ${getApiErrorMessage(error) ?? error}`);
     },
   });
 
@@ -526,7 +535,7 @@ function ResourceImportExportRDB(props) {
       snackbar.showSuccess("Schedule created successfully");
     },
     onError: (error) => {
-      snackbar.showError(`Error: ${(error as any).response?.data?.message ?? error}`);
+      snackbar.showError(`Error: ${getApiErrorMessage(error) ?? error}`);
     },
   });
 
@@ -539,7 +548,7 @@ function ResourceImportExportRDB(props) {
       await refetchSchedules();
     },
     onError: (error) => {
-      snackbar.showError(`Error: ${(error as any).response?.data?.message ?? error}`);
+      snackbar.showError(`Error: ${getApiErrorMessage(error) ?? error}`);
     },
   });
 
@@ -553,7 +562,7 @@ function ResourceImportExportRDB(props) {
       await refetchSchedules();
     },
     onError: (error) => {
-      snackbar.showError(`Error: ${(error as any).response?.data?.message ?? error}`);
+      snackbar.showError(`Error: ${getApiErrorMessage(error) ?? error}`);
     },
   });
 
@@ -726,7 +735,7 @@ function ResourceImportExportRDB(props) {
                     })
                   }
                   aria-label={params.row.enabled ? "Disable schedule" : "Enable schedule"}
-                  sx={{ color: params.row.enabled ? "#667085" : colors.success600 }}
+                  sx={{ color: params.row.enabled ? "gray.500" : colors.success600 }}
                 >
                   {params.row.enabled ? (
                     <PauseCircleOutlineIcon fontSize="small" />
@@ -790,7 +799,7 @@ function ResourceImportExportRDB(props) {
           getRowClassName={(params: { row: TaskBase }) => `${params.row.status}`}
           sx={{
             "& .node-ports": {
-              color: "#101828",
+              color: "gray.900",
               fontWeight: 500,
             },
             borderRadius: "8px",
@@ -809,7 +818,7 @@ function ResourceImportExportRDB(props) {
           onSubmit: async (event: React.FormEvent<HTMLFormElement>) => {
             event.preventDefault();
             const formData = new FormData(event.currentTarget);
-            const formJson = Object.fromEntries((formData as any).entries());
+            const formJson = Object.fromEntries(formData.entries());
 
             if (dialog.type === "schedules") {
               if (!scheduleFormOpen) {
@@ -922,14 +931,14 @@ function ResourceImportExportRDB(props) {
             }}
           >
             {dialog.type === "import" && (
-              <Text size="small" weight="semibold" color="#EF4444">
+              <Text size="small" weight="semibold" color="error.main">
                 Caution: Your instance will be erased before the import takes place.
               </Text>
             )}
             {dialog.type === "schedules" && (
               <Stack gap="16px">
                 <Stack direction="row" alignItems="center" justifyContent="space-between" gap="12px">
-                  <Text size="small" weight="regular" color="#344054">
+                  <Text size="small" weight="regular" color="gray.700">
                     Manage recurring RDB import and export schedules for this instance.
                   </Text>
                   <Button
@@ -943,10 +952,10 @@ function ResourceImportExportRDB(props) {
                     {scheduleFormOpen ? "Hide form" : "Create schedule"}
                   </Button>
                 </Stack>
-                {scheduleFormOpen && (
+                {!!scheduleFormOpen && (
                   <Box
                     sx={{
-                      border: "1px solid #EAECF0",
+                      border: `1px solid ${colors.gray200}`,
                       borderRadius: "8px",
                       padding: "16px",
                     }}
@@ -975,12 +984,12 @@ function ResourceImportExportRDB(props) {
                         />
                       </RadioGroup>
                       {!canCreateExportSchedule && (
-                        <Text size="small" weight="regular" color="#667085">
+                        <Text size="small" weight="regular" color="gray.500">
                           This instance already has the maximum number of export schedules ({maxExportSchedules}).
                         </Text>
                       )}
                       {!canCreateImportSchedule && (
-                        <Text size="small" weight="regular" color="#667085">
+                        <Text size="small" weight="regular" color="gray.500">
                           This instance already has an import schedule.
                         </Text>
                       )}
@@ -1031,7 +1040,7 @@ function ResourceImportExportRDB(props) {
                       <FieldContainer>
                         <Stack direction="row" alignItems="center" gap="6px">
                           <FieldLabel required>Destination</FieldLabel>
-                          <Text size="small" weight="semibold" color="#667085">
+                          <Text size="small" weight="semibold" color="gray.500">
                             beta
                           </Text>
                         </Stack>
@@ -1052,18 +1061,18 @@ function ResourceImportExportRDB(props) {
                       <FieldContainer>
                         <Stack direction="row" alignItems="center" gap="6px">
                           <FieldLabel required>Source</FieldLabel>
-                          <Text size="small" weight="semibold" color="#667085">
+                          <Text size="small" weight="semibold" color="gray.500">
                             beta
                           </Text>
                         </Stack>
-                        <Text size="small" weight="regular" color="#667085">
+                        <Text size="small" weight="regular" color="gray.500">
                           Scheduled imports can only use another running instance as the source.
                         </Text>
                       </FieldContainer>
                     )}
                     {scheduleType === "RDBExport" && scheduleExportTargetType === "gcs" && (
                       <>
-                        <Text size="small" weight="regular" color="#667085">
+                        <Text size="small" weight="regular" color="gray.500">
                           Use a GCP service account with permission to create objects in the destination bucket.
                         </Text>
                         <FieldContainer>
@@ -1094,7 +1103,7 @@ function ResourceImportExportRDB(props) {
                     )}
                     {scheduleType === "RDBExport" && scheduleExportTargetType === "s3" && (
                       <>
-                        <Text size="small" weight="regular" color="#667085">
+                        <Text size="small" weight="regular" color="gray.500">
                           Use AWS access credentials with permission to create objects in the destination bucket.
                         </Text>
                         <FieldContainer>
@@ -1207,7 +1216,7 @@ function ResourceImportExportRDB(props) {
                 <FieldContainer>
                   <Stack direction="row" alignItems="center" gap="6px">
                     <FieldLabel required>Destination</FieldLabel>
-                    <Text size="small" weight="semibold" color="#667085">
+                    <Text size="small" weight="semibold" color="gray.500">
                       beta
                     </Text>
                   </Stack>
@@ -1224,14 +1233,14 @@ function ResourceImportExportRDB(props) {
                     <FormControlLabel value="s3" control={<Radio />} label="Amazon S3" />
                   </RadioGroup>
                   {exportTargetType === "default" && (
-                    <Text size="small" weight="regular" color="#667085">
+                    <Text size="small" weight="regular" color="gray.500">
                       A temporary download link will be generated when the export is complete.
                     </Text>
                   )}
                 </FieldContainer>
                 {exportTargetType === "gcs" && (
                   <>
-                    <Text size="small" weight="regular" color="#667085">
+                    <Text size="small" weight="regular" color="gray.500">
                       Use a GCP service account with permission to create objects in the destination bucket.
                     </Text>
                     <FieldContainer>
@@ -1262,7 +1271,7 @@ function ResourceImportExportRDB(props) {
                 )}
                 {exportTargetType === "s3" && (
                   <>
-                    <Text size="small" weight="regular" color="#667085">
+                    <Text size="small" weight="regular" color="gray.500">
                       Use AWS access credentials with permission to create objects in the destination bucket.
                     </Text>
                     <FieldContainer>
@@ -1328,7 +1337,7 @@ function ResourceImportExportRDB(props) {
                 <FieldContainer>
                   <Stack direction="row" alignItems="center" gap="6px">
                     <FieldLabel required>Source</FieldLabel>
-                    <Text size="small" weight="semibold" color="#667085">
+                    <Text size="small" weight="semibold" color="gray.500">
                       beta
                     </Text>
                   </Stack>
@@ -1347,7 +1356,7 @@ function ResourceImportExportRDB(props) {
                     <FormControlLabel value="instance" control={<Radio />} label="Instance" />
                   </RadioGroup>
                   {importSourceType === "file" && (
-                    <Text size="small" weight="regular" color="#667085">
+                    <Text size="small" weight="regular" color="gray.500">
                       Upload an RDB file from your local machine.
                     </Text>
                   )}
@@ -1386,14 +1395,14 @@ function ResourceImportExportRDB(props) {
                           }}
                         />
                       </Button>
-                      {file && (
+                      {!!file && (
                         <Text ellipsis={true} maxWidth="275px">
                           {file.name}
                         </Text>
                       )}
                     </Stack>
 
-                    {importMutation.isPending && (
+                    {!!importMutation.isPending && (
                       <Stack direction="row" gap="8px" alignItems="center" marginTop="16px">
                         <Box width="100%">
                           <LinearProgress variant="determinate" value={uploadProgress} />
@@ -1407,7 +1416,7 @@ function ResourceImportExportRDB(props) {
                 )}
                 {importSourceType === "gcs" && (
                   <>
-                    <Text size="small" weight="regular" color="#667085">
+                    <Text size="small" weight="regular" color="gray.500">
                       Use a GCP service account with permission to read objects from the source bucket.
                     </Text>
                     <FieldContainer>
@@ -1449,7 +1458,7 @@ function ResourceImportExportRDB(props) {
                 )}
                 {importSourceType === "s3" && (
                   <>
-                    <Text size="small" weight="regular" color="#667085">
+                    <Text size="small" weight="regular" color="gray.500">
                       Use AWS access credentials with permission to read objects from the source bucket.
                     </Text>
                     <FieldContainer>
@@ -1521,7 +1530,7 @@ function ResourceImportExportRDB(props) {
                 )}
                 {importSourceType === "url" && (
                   <>
-                    <Text size="small" weight="regular" color="#667085">
+                    <Text size="small" weight="regular" color="gray.500">
                       Use a direct URL that the importer can read to download the RDB file.
                     </Text>
                     <FieldContainer>
@@ -1539,7 +1548,7 @@ function ResourceImportExportRDB(props) {
                 )}
                 {importSourceType === "instance" && (
                   <>
-                    <Text size="small" weight="regular" color="#667085">
+                    <Text size="small" weight="regular" color="gray.500">
                       Select a running instance you can access as the source for this import.
                     </Text>
                     <FieldContainer>
@@ -1586,7 +1595,7 @@ function ResourceImportExportRDB(props) {
           >
             {dialog.type === "schedules" ? "Close" : "Cancel"}
           </Button>
-          {dialog.type === "schedules" && scheduleFormOpen && (
+          {dialog.type === "schedules" && !!scheduleFormOpen && (
             <Button
               variant="contained"
               type="submit"
@@ -1608,7 +1617,7 @@ function ResourceImportExportRDB(props) {
         icon={DeleteCircleIcon}
         title="Delete schedule"
         content={() => (
-          <Text size="small" weight="regular" color="#344054">
+          <Text size="small" weight="regular" color="gray.700">
             This will permanently delete schedule {scheduleToDelete?.scheduleId}.
           </Text>
         )}
@@ -1627,6 +1636,6 @@ function ResourceImportExportRDB(props) {
       />
     </>
   );
-}
+};
 
 export default ResourceImportExportRDB;

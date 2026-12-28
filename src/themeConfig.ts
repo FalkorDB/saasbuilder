@@ -56,3 +56,15 @@ export const themeConfig = {
 };
 
 export const colors = themeConfig.colors;
+
+// Distinct line colors for charts with several series
+export const chartSeriesColors = [
+  "#7F56D9",
+  "#2E90FA",
+  "#12B76A",
+  "#F79009",
+  "#F04438",
+  "#0BA5EC",
+  "#EE46BC",
+  "#6172F3",
+];

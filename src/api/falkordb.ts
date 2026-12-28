@@ -1,16 +1,11 @@
-import axios, { AxiosProgressEvent, AxiosResponse } from "axios";
-
 import { TaskBase } from "src/components/ResourceInstance/ImportExportRDB/hooks/useTasks";
 
-const axiosInstance = axios.create({
-  baseURL: "/api/falkordb",
-});
+import { ApiRequestError, requestJSON } from "./requestJSON";
 
-export const getInstanceTasks = (instanceId: string, config = {}) => {
-  return axiosInstance.get<{ data: TaskBase[] }>(`/db-importer/tasks?instanceId=${instanceId}`, {
-    ...config,
-  });
-};
+const DB_IMPORTER_PATH = "/api/falkordb/db-importer";
+
+export const getInstanceTasks = (instanceId: string) =>
+  requestJSON<{ data: TaskBase[] }>(`${DB_IMPORTER_PATH}/tasks`, { params: { instanceId } });
 
 export type GCPServiceAccountKey = {
   type: "service_account";
@@ -121,97 +116,52 @@ export type UpdateScheduleResponseBody = {
   schedule: PublicSchedule;
 };
 
-export const postInstanceExportRdb = (instanceId: string, target?: RDBExportTarget, config = {}) => {
-  return axiosInstance.post(
-    `/db-importer/export`,
-    {
-      instanceId,
-      target,
-    },
-    {
-      ...config,
-    }
-  );
-};
+export const postInstanceExportRdb = (instanceId: string, target?: RDBExportTarget) =>
+  requestJSON<unknown>(`${DB_IMPORTER_PATH}/export`, { method: "POST", body: { instanceId, target } });
 
-export const postInstanceImportRdbRequestURL = (instanceId: string, source?: RDBImportSource, config = {}) => {
-  return axiosInstance
-    .post<any, AxiosResponse<{ taskId: string; uploadUrl?: string }>>(
-      `/db-importer/import/request-url`,
-      {
-        instanceId,
-        source,
-      },
-      {
-        ...config,
-      }
-    )
-    .then((res) => res.data);
-};
-
-export const postInstanceImportRdbConfirmUpload = (instanceId: string, taskId: string, config = {}) => {
-  return axiosInstance.post<any, { taskId: string; uploadUrl: string }>(
-    `/db-importer/import/confirm-upload`,
-    {
-      instanceId,
-      taskId,
-    },
-    {
-      ...config,
-    }
-  );
-};
-
-export const getSchedules = (params: { instanceId?: string; type?: ScheduleType } = {}, config = {}) => {
-  return axiosInstance.get<ListSchedulesResponseBody>(`/db-importer/schedules`, {
-    params,
-    ...config,
+export const postInstanceImportRdbRequestURL = (instanceId: string, source?: RDBImportSource) =>
+  requestJSON<{ taskId: string; uploadUrl?: string }>(`${DB_IMPORTER_PATH}/import/request-url`, {
+    method: "POST",
+    body: { instanceId, source },
   });
-};
 
-export const postSchedule = (data: CreateScheduleRequestBody, config = {}) => {
-  return axiosInstance
-    .post<any, AxiosResponse<CreateScheduleResponseBody>>(`/db-importer/schedules`, data, {
-      ...config,
-    })
-    .then((res) => res.data);
-};
+export const postInstanceImportRdbConfirmUpload = (instanceId: string, taskId: string) =>
+  requestJSON<unknown>(`${DB_IMPORTER_PATH}/import/confirm-upload`, { method: "POST", body: { instanceId, taskId } });
 
-export const patchSchedule = (scheduleId: string, data: UpdateScheduleRequestBody, config = {}) => {
-  return axiosInstance
-    .patch<any, AxiosResponse<UpdateScheduleResponseBody>>(`/db-importer/schedules/${scheduleId}`, data, {
-      ...config,
-    })
-    .then((res) => res.data);
-};
+export const getSchedules = (params: { instanceId?: string; type?: ScheduleType } = {}) =>
+  requestJSON<ListSchedulesResponseBody>(`${DB_IMPORTER_PATH}/schedules`, { params });
 
-export const deleteSchedule = (scheduleId: string, config = {}) => {
-  return axiosInstance.delete(`/db-importer/schedules/${scheduleId}`, {
-    ...config,
+export const postSchedule = (data: CreateScheduleRequestBody) =>
+  requestJSON<CreateScheduleResponseBody>(`${DB_IMPORTER_PATH}/schedules`, { method: "POST", body: data });
+
+export const patchSchedule = (scheduleId: string, data: UpdateScheduleRequestBody) =>
+  requestJSON<UpdateScheduleResponseBody>(`${DB_IMPORTER_PATH}/schedules/${scheduleId}`, {
+    method: "PATCH",
+    body: data,
   });
-};
 
-export const uploadFile = (
-  url: string,
-  file: ArrayBuffer,
-  progressCallback?: (progressEvent: AxiosProgressEvent) => void,
-  config: any = {}
-) => {
-  return axios.create().put(url, file, {
-    ...config,
-    headers: {
-      ...config?.headers,
-      "Content-Type": "application/octet-stream",
-    },
-    onUploadProgress: (progressEvent) => progressCallback && progressCallback(progressEvent),
+export const deleteSchedule = (scheduleId: string) =>
+  requestJSON<unknown>(`${DB_IMPORTER_PATH}/schedules/${scheduleId}`, { method: "DELETE" });
+
+// fetch can't report upload progress, so the upload uses XMLHttpRequest
+export const uploadFile = (url: string, file: ArrayBuffer, onProgress?: (fraction: number) => void) =>
+  new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("PUT", url);
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.upload.onprogress = (event) => onProgress?.(event.lengthComputable ? event.loaded / event.total : 0);
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) resolve();
+      else reject(new ApiRequestError(request.status, request.responseText));
+    };
+    request.onerror = () => reject(new Error("Network Error"));
+    request.onabort = () => reject(new Error("Upload aborted"));
+    request.send(file);
   });
-};
 
 // --- Customer LDAP (User Access) ---
 
-const ldapAxiosInstance = axios.create({
-  baseURL: "/api/falkordb-ldap",
-});
+const getUsersPath = (instanceId: string) => `/api/falkordb-ldap/instances/${instanceId}/users`;
 
 export type UserACL = {
   username: string;
@@ -222,41 +172,34 @@ export type UsersResponse = {
   users: UserACL[];
 };
 
-export const getInstanceUsers = (instanceId: string, subscriptionId: string, config = {}) => {
-  return ldapAxiosInstance.get<UsersResponse>(`/instances/${instanceId}/users`, {
-    params: { subscriptionId },
-    ...config,
-  });
-};
+export const getInstanceUsers = (instanceId: string, subscriptionId: string) =>
+  requestJSON<UsersResponse>(getUsersPath(instanceId), { params: { subscriptionId } });
 
 export const createInstanceUser = (
   instanceId: string,
   subscriptionId: string,
-  data: { username: string; password: string; acl: string },
-  config = {}
-) => {
-  return ldapAxiosInstance.post<{ message: string }>(`/instances/${instanceId}/users`, data, {
+  data: { username: string; password: string; acl: string }
+) =>
+  requestJSON<{ message: string }>(getUsersPath(instanceId), {
+    method: "POST",
     params: { subscriptionId },
-    ...config,
+    body: data,
   });
-};
 
 export const updateInstanceUser = (
   instanceId: string,
   subscriptionId: string,
   username: string,
-  data: { password?: string; acl?: string },
-  config = {}
-) => {
-  return ldapAxiosInstance.put<{ message: string }>(`/instances/${instanceId}/users/${username}`, data, {
+  data: { password?: string; acl?: string }
+) =>
+  requestJSON<{ message: string }>(`${getUsersPath(instanceId)}/${username}`, {
+    method: "PUT",
     params: { subscriptionId },
-    ...config,
+    body: data,
   });
-};
 
-export const deleteInstanceUser = (instanceId: string, subscriptionId: string, username: string, config = {}) => {
-  return ldapAxiosInstance.delete<{ message: string }>(`/instances/${instanceId}/users/${username}`, {
+export const deleteInstanceUser = (instanceId: string, subscriptionId: string, username: string) =>
+  requestJSON<{ message: string }>(`${getUsersPath(instanceId)}/${username}`, {
+    method: "DELETE",
     params: { subscriptionId },
-    ...config,
   });
-};

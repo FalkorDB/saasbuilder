@@ -1,5 +1,4 @@
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
-import { AxiosResponse } from "axios";
 
 import { getInstanceTasks } from "src/api/falkordb";
 
@@ -39,7 +38,7 @@ export type TasksResponse = {
 
 function useTasks(
   queryParams: QueryParams,
-  queryOptions: UseQueryOptions<AxiosResponse<{ data: TaskBase[] }>, unknown, TaskBase[]> = {
+  queryOptions: UseQueryOptions<{ data: TaskBase[] }, unknown, TaskBase[]> = {
     queryKey: ["get-instance-tasks"],
   }
 ) {
@@ -54,7 +53,7 @@ function useTasks(
     retry: false,
     refetchOnMount: true,
     refetchInterval: 30000,
-    select: (response) => response.data.data,
+    select: (response) => response.data,
     ...queryOptions,
   });
 

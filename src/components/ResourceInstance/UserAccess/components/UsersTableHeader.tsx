@@ -7,6 +7,7 @@ import DataGridHeaderTitle from "src/components/Headers/DataGridHeaderTitle";
 import RefreshWithToolTip from "src/components/RefreshWithTooltip/RefreshWithToolTip";
 import AddIcon from "@mui/icons-material/Add";
 import Tooltip from "src/components/Tooltip/Tooltip";
+import { colors } from "src/themeConfig";
 
 type UsersTableHeaderProps = {
   count: number;
@@ -28,7 +29,13 @@ const UsersTableHeader: FC<UsersTableHeaderProps> = ({
   canWrite,
 }) => {
   return (
-    <Stack direction="row" justifyContent="space-between" alignItems="center" p="20px" borderBottom="1px solid #EAECF0">
+    <Stack
+      direction="row"
+      justifyContent="space-between"
+      alignItems="center"
+      p="20px"
+      borderBottom={`1px solid ${colors.gray200}`}
+    >
       <DataGridHeaderTitle
         title="Users"
         desc="Manage user access to your FalkorDB instance"
@@ -40,7 +47,7 @@ const UsersTableHeader: FC<UsersTableHeaderProps> = ({
       />
       <Stack direction="row" alignItems="center" gap="12px" justifyContent="flex-end" flexGrow={1} flexWrap="wrap">
         <RefreshWithToolTip refetch={refetch} disabled={isRefetching} />
-        {canWrite && (
+        {!!canWrite && (
           <Tooltip
             placement="top"
             isVisible={status !== "RUNNING" ? true : undefined}
@@ -58,7 +65,7 @@ const UsersTableHeader: FC<UsersTableHeaderProps> = ({
                 onClick={onAddUser}
               >
                 Add User
-                {isMutating && <LoadingSpinnerSmall sx={{ color: "#7F56D9", marginLeft: "12px" }} />}
+                {!!isMutating && <LoadingSpinnerSmall sx={{ color: "primary.main", marginLeft: "12px" }} />}
               </Button>
             </span>
           </Tooltip>

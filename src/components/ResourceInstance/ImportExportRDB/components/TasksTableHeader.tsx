@@ -11,6 +11,7 @@ import ExportIcon from "src/components/Icons/Export/ExportIcon";
 import ImportIcon from "src/components/Icons/Import/ImportIcon";
 import RefreshWithToolTip from "src/components/RefreshWithTooltip/RefreshWithToolTip";
 import Tooltip from "src/components/Tooltip/Tooltip";
+import { colors } from "src/themeConfig";
 
 type TasksTableHeaderProps = {
   count: number;
@@ -51,7 +52,7 @@ const TasksTableHeader: FC<TasksTableHeaderProps> = ({
         justifyContent="space-between"
         alignItems="center"
         p="20px"
-        borderBottom="1px solid #EAECF0"
+        borderBottom={`1px solid ${colors.gray200}`}
       >
         <DataGridHeaderTitle
           title={`List of tasks`}
@@ -76,7 +77,7 @@ const TasksTableHeader: FC<TasksTableHeaderProps> = ({
                   height: "40px !important",
                   padding: "10px 14px !important",
                 }}
-                startIcon={<CalendarMonthIcon sx={{ color: isSchedulesDisabled ? "#D0D5DD" : "#7F56D9" }} />}
+                startIcon={<CalendarMonthIcon sx={{ color: isSchedulesDisabled ? "gray.300" : "primary.main" }} />}
                 disabled={isSchedulesDisabled}
                 onClick={() => openDialog({ open: true, type: "schedules" })}
               >
@@ -103,8 +104,8 @@ const TasksTableHeader: FC<TasksTableHeaderProps> = ({
                 onClick={() => openDialog({ open: true, type: "import" })}
               >
                 Import RDB
-                {(importMutation.isPending || exportMutation.isPending) && (
-                  <LoadingSpinnerSmall sx={{ color: "#7F56D9", marginLeft: "12px" }} />
+                {!!(importMutation.isPending || exportMutation.isPending) && (
+                  <LoadingSpinnerSmall sx={{ color: "primary.main", marginLeft: "12px" }} />
                 )}
               </Button>
             </span>
@@ -132,8 +133,8 @@ const TasksTableHeader: FC<TasksTableHeaderProps> = ({
                 onClick={() => openDialog({ open: true, type: "export" })}
               >
                 Export RDB
-                {(exportMutation.isPending || importMutation.isPending) && (
-                  <LoadingSpinnerSmall sx={{ color: "#7F56D9", marginLeft: "12px" }} />
+                {!!(exportMutation.isPending || importMutation.isPending) && (
+                  <LoadingSpinnerSmall sx={{ color: "primary.main", marginLeft: "12px" }} />
                 )}
               </Button>
             </span>

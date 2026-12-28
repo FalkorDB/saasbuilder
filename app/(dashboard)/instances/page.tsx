@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { IconButton, Stack, Tooltip } from "@mui/material";
+import { IconButton, Stack } from "@mui/material";
 import { createColumnHelper } from "@tanstack/react-table";
 
 import LoadingSpinnerSmall from "src/components/CircularProgress/CircularProgress";
@@ -12,6 +12,7 @@ import DownloadCLIIcon from "src/components/Icons/SideNavbar/DownloadCLI/Downloa
 import InstanceHealthStatusChip, {
   getInstanceHealthStatus,
 } from "src/components/InstanceHealthStatusChip/InstanceHealthStatusChip";
+import Tooltip from "src/components/Tooltip/Tooltip";
 import { cloudProviderLongLogoMap } from "src/constants/cloudProviders";
 import { getResourceInstanceStatusStylesAndLabel } from "src/constants/statusChipStyles/resourceInstanceStatus";
 import useInstallerDownload from "src/hooks/useInstallerDownload";
@@ -164,7 +165,7 @@ const InstancesPage = () => {
         header: "Name",
         cell: (data) => {
           const { result_params } = data.row.original;
-          return (result_params as any).name ?? "";
+          return (result_params as { name?: string }).name ?? "";
         },
         meta: {
           minWidth: 240,

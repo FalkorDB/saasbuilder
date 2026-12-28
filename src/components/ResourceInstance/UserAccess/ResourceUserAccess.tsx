@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditIcon from "@mui/icons-material/Edit";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import StarIcon from "@mui/icons-material/Star";
-import { Box, DialogContent, IconButton, MenuItem, Stack } from "@mui/material";
+import { Box, DialogContent, IconButton, Stack } from "@mui/material";
 import { useMutation } from "@tanstack/react-query";
 
 import { createInstanceUser, deleteInstanceUser, updateInstanceUser, UserACL } from "src/api/falkordb";
+import { getApiErrorMessage } from "src/api/requestJSON";
 import Button from "src/components/Button/Button";
 import DataGrid from "src/components/DataGrid/DataGrid";
 import InformationDialogTopCenter, {
@@ -16,6 +17,7 @@ import InformationDialogTopCenter, {
 import FieldContainer from "src/components/FormElements/FieldContainer/FieldContainer";
 import FieldLabel from "src/components/FormElements/FieldLabel/FieldLabel";
 import Autocomplete from "src/components/FormElementsv2/AutoComplete/AutoComplete";
+import MenuItem from "src/components/FormElementsv2/MenuItem/MenuItem";
 import { PasswordField } from "src/components/FormElementsv2/PasswordField/PasswordField";
 import Select from "src/components/FormElementsv2/Select/Select";
 import TextField from "src/components/FormElementsv2/TextField/TextField";
@@ -43,6 +45,15 @@ type DialogState = {
   user?: UserACL;
 };
 
+type UserColumn = {
+  field: string;
+  headerName: string;
+  flex: number;
+  minWidth: number;
+  sortable?: boolean;
+  renderCell: (params: { row: UserACL }) => ReactNode;
+};
+
 type ResourceUserAccessProps = {
   instanceId: string;
   subscriptionId: string;
@@ -53,7 +64,7 @@ type ResourceUserAccessProps = {
 
 const WRITE_ROLES = ["root", "editor"];
 
-function ResourceUserAccess(props: ResourceUserAccessProps) {
+const ResourceUserAccess = (props: ResourceUserAccessProps) => {
   const snackbar = useSnackbar();
   const { instanceId, subscriptionId, status, roleType, defaultUsername } = props;
   const [dialog, setDialog] = useState<DialogState>({ open: false });
@@ -74,8 +85,8 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
       snackbar.showSuccess("User created successfully");
       refetch();
     },
-    onError: (error: any) => {
-      snackbar.showError(`Error: ${error.response?.data?.message ?? error}`);
+    onError: (error) => {
+      snackbar.showError(`Error: ${getApiErrorMessage(error) ?? error}`);
     },
   });
 
@@ -88,8 +99,8 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
       snackbar.showSuccess("User updated successfully");
       refetch();
     },
-    onError: (error: any) => {
-      snackbar.showError(`Error: ${error.response?.data?.message ?? error}`);
+    onError: (error) => {
+      snackbar.showError(`Error: ${getApiErrorMessage(error) ?? error}`);
     },
   });
 
@@ -101,8 +112,8 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
       snackbar.showSuccess("User deleted successfully");
       refetch();
     },
-    onError: (error: any) => {
-      snackbar.showError(`Error: ${error.response?.data?.message ?? error}`);
+    onError: (error) => {
+      snackbar.showError(`Error: ${getApiErrorMessage(error) ?? error}`);
     },
   });
 
@@ -139,7 +150,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
   };
 
   const columns = useMemo(() => {
-    const cols = [
+    const cols: UserColumn[] = [
       {
         field: "username",
         headerName: "Username",
@@ -150,7 +161,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
             <Text ellipsis>{params.row.username}</Text>
             {params.row.username === defaultUsername && (
               <Tooltip title="Principal user">
-                <StarIcon sx={{ fontSize: 16, color: "#F59E0B" }} />
+                <StarIcon sx={{ fontSize: 16, color: "warning.main" }} />
               </Tooltip>
             )}
           </Stack>
@@ -217,7 +228,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
             </Tooltip>
           </Stack>
         ),
-      } as any);
+      });
     }
 
     return cols;
@@ -259,7 +270,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
       {/* Add / Edit User Dialog */}
       <InformationDialogTopCenter
         handleClose={closeDialog}
-        open={dialog.open && (dialog.type === "add" || dialog.type === "edit")}
+        open={!!dialog.open && (dialog.type === "add" || dialog.type === "edit")}
         PaperProps={{
           component: "form",
           onSubmit: async (event: React.FormEvent<HTMLFormElement>) => {
@@ -333,7 +344,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
         </DialogHeader>
         <DialogContent>
           <Box>
-            <Text size="small" weight="regular" color="#344054">
+            <Text size="small" weight="regular" color="gray.700">
               {dialog.type === "add"
                 ? "Create a new user with access to your FalkorDB instance"
                 : `Update user "${dialog.user?.username}"`}
@@ -369,7 +380,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
               <Stack direction="row" alignItems="center" gap="4px">
                 <FieldLabel required>Role</FieldLabel>
                 <Tooltip title="Select a preset role or choose Custom to configure key patterns and commands individually">
-                  <InfoOutlinedIcon sx={{ fontSize: 16, color: "#98A2B3", cursor: "help" }} />
+                  <InfoOutlinedIcon sx={{ fontSize: 16, color: "gray.400", cursor: "help" }} />
                 </Tooltip>
               </Stack>
               <Select
@@ -401,7 +412,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
                   <Stack direction="row" alignItems="center" gap="4px">
                     <FieldLabel required>Key Patterns</FieldLabel>
                     <Tooltip title="Define which keys this user can access (e.g. ~* for all keys)">
-                      <InfoOutlinedIcon sx={{ fontSize: 16, color: "#98A2B3", cursor: "help" }} />
+                      <InfoOutlinedIcon sx={{ fontSize: 16, color: "gray.400", cursor: "help" }} />
                     </Tooltip>
                   </Stack>
                   <TextField
@@ -418,7 +429,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
                   <Stack direction="row" alignItems="center" gap="4px">
                     <FieldLabel required>Commands</FieldLabel>
                     <Tooltip title="Select commands from the list or type custom subcommands (e.g. +CLIENT|LIST)">
-                      <InfoOutlinedIcon sx={{ fontSize: 16, color: "#98A2B3", cursor: "help" }} />
+                      <InfoOutlinedIcon sx={{ fontSize: 16, color: "gray.400", cursor: "help" }} />
                     </Tooltip>
                   </Stack>
                   <Autocomplete
@@ -448,7 +459,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
       </InformationDialogTopCenter>
 
       {/* Delete User Confirmation Dialog */}
-      <InformationDialogTopCenter handleClose={closeDialog} open={dialog.open && dialog.type === "delete"}>
+      <InformationDialogTopCenter handleClose={closeDialog} open={!!dialog.open && dialog.type === "delete"}>
         <DialogHeader>
           <Box>
             <Text size="large" weight="bold">
@@ -458,7 +469,7 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
         </DialogHeader>
         <DialogContent>
           <Box>
-            <Text size="small" weight="regular" color="#344054">
+            <Text size="small" weight="regular" color="gray.700">
               Are you sure you want to delete user <strong>{dialog.user?.username}</strong>? This action cannot be
               undone.
             </Text>
@@ -485,6 +496,6 @@ function ResourceUserAccess(props: ResourceUserAccessProps) {
       </InformationDialogTopCenter>
     </>
   );
-}
+};
 
 export default ResourceUserAccess;

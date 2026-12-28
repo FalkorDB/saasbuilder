@@ -1,11 +1,11 @@
 import { TaskBase } from "src/components/ResourceInstance/ImportExportRDB/hooks/useTasks";
 
-import { ApiRequestError, requestJSON } from "./requestJSON";
+import { ApiRequestError, parseBody, requestJSONWithAuth } from "./requestJSON";
 
 const DB_IMPORTER_PATH = "/api/falkordb/db-importer";
 
 export const getInstanceTasks = (instanceId: string) =>
-  requestJSON<{ data: TaskBase[] }>(`${DB_IMPORTER_PATH}/tasks`, { params: { instanceId } });
+  requestJSONWithAuth<{ data: TaskBase[] }>(`${DB_IMPORTER_PATH}/tasks`, { params: { instanceId } });
 
 export type GCPServiceAccountKey = {
   type: "service_account";
@@ -117,31 +117,34 @@ export type UpdateScheduleResponseBody = {
 };
 
 export const postInstanceExportRdb = (instanceId: string, target?: RDBExportTarget) =>
-  requestJSON<unknown>(`${DB_IMPORTER_PATH}/export`, { method: "POST", body: { instanceId, target } });
+  requestJSONWithAuth<unknown>(`${DB_IMPORTER_PATH}/export`, { method: "POST", body: { instanceId, target } });
 
 export const postInstanceImportRdbRequestURL = (instanceId: string, source?: RDBImportSource) =>
-  requestJSON<{ taskId: string; uploadUrl?: string }>(`${DB_IMPORTER_PATH}/import/request-url`, {
+  requestJSONWithAuth<{ taskId: string; uploadUrl?: string }>(`${DB_IMPORTER_PATH}/import/request-url`, {
     method: "POST",
     body: { instanceId, source },
   });
 
 export const postInstanceImportRdbConfirmUpload = (instanceId: string, taskId: string) =>
-  requestJSON<unknown>(`${DB_IMPORTER_PATH}/import/confirm-upload`, { method: "POST", body: { instanceId, taskId } });
+  requestJSONWithAuth<unknown>(`${DB_IMPORTER_PATH}/import/confirm-upload`, {
+    method: "POST",
+    body: { instanceId, taskId },
+  });
 
 export const getSchedules = (params: { instanceId?: string; type?: ScheduleType } = {}) =>
-  requestJSON<ListSchedulesResponseBody>(`${DB_IMPORTER_PATH}/schedules`, { params });
+  requestJSONWithAuth<ListSchedulesResponseBody>(`${DB_IMPORTER_PATH}/schedules`, { params });
 
 export const postSchedule = (data: CreateScheduleRequestBody) =>
-  requestJSON<CreateScheduleResponseBody>(`${DB_IMPORTER_PATH}/schedules`, { method: "POST", body: data });
+  requestJSONWithAuth<CreateScheduleResponseBody>(`${DB_IMPORTER_PATH}/schedules`, { method: "POST", body: data });
 
 export const patchSchedule = (scheduleId: string, data: UpdateScheduleRequestBody) =>
-  requestJSON<UpdateScheduleResponseBody>(`${DB_IMPORTER_PATH}/schedules/${scheduleId}`, {
+  requestJSONWithAuth<UpdateScheduleResponseBody>(`${DB_IMPORTER_PATH}/schedules/${scheduleId}`, {
     method: "PATCH",
     body: data,
   });
 
 export const deleteSchedule = (scheduleId: string) =>
-  requestJSON<unknown>(`${DB_IMPORTER_PATH}/schedules/${scheduleId}`, { method: "DELETE" });
+  requestJSONWithAuth<unknown>(`${DB_IMPORTER_PATH}/schedules/${scheduleId}`, { method: "DELETE" });
 
 // fetch can't report upload progress, so the upload uses XMLHttpRequest
 export const uploadFile = (url: string, file: ArrayBuffer, onProgress?: (fraction: number) => void) =>
@@ -152,7 +155,7 @@ export const uploadFile = (url: string, file: ArrayBuffer, onProgress?: (fractio
     request.upload.onprogress = (event) => onProgress?.(event.lengthComputable ? event.loaded / event.total : 0);
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) resolve();
-      else reject(new ApiRequestError(request.status, request.responseText));
+      else reject(new ApiRequestError(request.status, parseBody(request.responseText)));
     };
     request.onerror = () => reject(new Error("Network Error"));
     request.onabort = () => reject(new Error("Upload aborted"));
@@ -173,14 +176,14 @@ export type UsersResponse = {
 };
 
 export const getInstanceUsers = (instanceId: string, subscriptionId: string) =>
-  requestJSON<UsersResponse>(getUsersPath(instanceId), { params: { subscriptionId } });
+  requestJSONWithAuth<UsersResponse>(getUsersPath(instanceId), { params: { subscriptionId } });
 
 export const createInstanceUser = (
   instanceId: string,
   subscriptionId: string,
   data: { username: string; password: string; acl: string }
 ) =>
-  requestJSON<{ message: string }>(getUsersPath(instanceId), {
+  requestJSONWithAuth<{ message: string }>(getUsersPath(instanceId), {
     method: "POST",
     params: { subscriptionId },
     body: data,
@@ -192,14 +195,14 @@ export const updateInstanceUser = (
   username: string,
   data: { password?: string; acl?: string }
 ) =>
-  requestJSON<{ message: string }>(`${getUsersPath(instanceId)}/${username}`, {
+  requestJSONWithAuth<{ message: string }>(`${getUsersPath(instanceId)}/${username}`, {
     method: "PUT",
     params: { subscriptionId },
     body: data,
   });
 
 export const deleteInstanceUser = (instanceId: string, subscriptionId: string, username: string) =>
-  requestJSON<{ message: string }>(`${getUsersPath(instanceId)}/${username}`, {
+  requestJSONWithAuth<{ message: string }>(`${getUsersPath(instanceId)}/${username}`, {
     method: "DELETE",
     params: { subscriptionId },
   });

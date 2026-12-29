@@ -215,6 +215,9 @@ export default async function handleAction(nextRequest, nextResponse) {
 }
 
 export const config = {
+  // Creating an instance can outlast the hosting platform's default function limit (15s on our Vercel project),
+  // and the backend rolls the instance back when the request is cut off
+  maxDuration: 60,
   api: {
     responseLimit: false,
   },

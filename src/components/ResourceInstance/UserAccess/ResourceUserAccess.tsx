@@ -62,7 +62,7 @@ type ResourceUserAccessProps = {
   defaultUsername?: string;
 };
 
-const WRITE_ROLES = ["root", "editor"];
+const WRITE_ROLES = ["root", "admin", "editor"];
 
 const ResourceUserAccess = (props: ResourceUserAccessProps) => {
   const snackbar = useSnackbar();

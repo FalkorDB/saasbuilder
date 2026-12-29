@@ -52,12 +52,24 @@ async function requestServerLogout() {
   }
 }
 
+let logoutPromise: Promise<void> | null = null;
+
 /**
  * Clears the session and hard-navigates to /signin after an unrecoverable auth error.
+ * Parallel requests that fail on the same expired session share one logout.
+ */
+export function forceLogout(): Promise<void> {
+  logoutPromise ??= logout().finally(() => {
+    logoutPromise = null;
+  });
+  return logoutPromise;
+}
+
+/**
  * The server must finish clearing the httpOnly cookies before /signin loads, because
  * the middleware bounces users with valid auth cookies away from /signin.
  */
-export async function forceLogout() {
+async function logout() {
   await requestServerLogout();
 
   clearClientAuthState();

@@ -1,12 +1,11 @@
 import { SetStateAction, useMemo, useState } from "react";
 import { Stack } from "@mui/material";
 import { createColumnHelper } from "@tanstack/react-table";
-import axios from "axios";
-import clsx from "clsx";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
+import { getApiErrorMessage } from "src/api/requestJSON";
 import Button from "src/components/Button/Button";
 import DataTable from "src/components/DataTable/DataTable";
 import {
@@ -21,6 +20,7 @@ import { Text } from "src/components/Typography/Typography";
 import { FLEXPRICE_USAGE_GROUP_BY_OPTIONS, FlexpriceUsageGroupByKey } from "src/constants/flexpriceUsage";
 import useSnackbar from "src/hooks/useSnackbar";
 import type { FlexpriceUsageGroup, FlexpriceUsageWindowSize } from "src/server/api/flexprice";
+import { chartSeriesColors, colors } from "src/themeConfig";
 import Card from "components/Card/Card";
 
 import { FlexpriceUsageParams, useFlexpriceUsage } from "../hooks/useFlexprice";
@@ -36,9 +36,7 @@ const usageRangePresets: { value: Exclude<UsageRangePreset, "custom">; label: st
 ];
 
 // The chart gets one line per instance for the most expensive ones, the rest are combined
-const MAX_CHART_SERIES = 8;
-const seriesColors = ["#7F56D9", "#2E90FA", "#12B76A", "#F79009", "#F04438", "#0BA5EC", "#EE46BC", "#6172F3"];
-const otherSeriesColor = "#98A2B3";
+const MAX_CHART_SERIES = chartSeriesColors.length;
 const NO_VALUE_LABEL = "(none)";
 // A year (leap years included); the server allows a day more to absorb time zone shifts
 const MAX_CUSTOM_RANGE_DAYS = 366;
@@ -132,14 +130,14 @@ function getChartSeries(groups: FlexpriceUsageGroup[]): ChartSeries[] {
     // Group values are used as labels only, since recharts treats dots in data keys as paths
     key: `series${index}`,
     label: getGroupLabel(group),
-    color: seriesColors[index],
+    color: chartSeriesColors[index],
     groups: [group],
   }));
   if (hasOther) {
     series.push({
       key: "other",
       label: "Other",
-      color: otherSeriesColor,
+      color: colors.gray400,
       groups: sortedGroups.slice(topGroups.length),
     });
   }
@@ -176,8 +174,8 @@ type UsageRow = {
 const columnHelper = createColumnHelper<UsageRow>();
 
 const BreakdownTableHeader = () => (
-  <div className="py-5 px-6 border-b border-[#E4E7EC]">
-    <Text size="large" weight="semibold" color="#101828">
+  <div className="py-5 px-6 border-b border-gray-200">
+    <Text size="large" weight="semibold" color="gray.900">
       Usage Breakdown
     </Text>
   </div>
@@ -239,7 +237,7 @@ const FlexpriceUsageBreakdown = ({ isOpen }: FlexpriceUsageBreakdownProps) => {
         header: getGroupByLabel(shownParams.groupBy),
         meta: { minWidth: 240 },
         cell: (data) => (
-          <Text size="small" weight="medium" color="#181D27" ellipsis>
+          <Text size="small" weight="medium" color={colors.gray900} ellipsis>
             {data.row.original.groupLabel}
           </Text>
         ),
@@ -249,7 +247,7 @@ const FlexpriceUsageBreakdown = ({ isOpen }: FlexpriceUsageBreakdownProps) => {
         header: "Unit Price",
         meta: { minWidth: 160, align: "right" },
         cell: (data) => (
-          <Text size="small" weight="regular" color="#475467">
+          <Text size="small" weight="regular" color="gray.600">
             {data.row.original.unitPrice}
           </Text>
         ),
@@ -259,7 +257,7 @@ const FlexpriceUsageBreakdown = ({ isOpen }: FlexpriceUsageBreakdownProps) => {
         header: "Total Cost",
         meta: { minWidth: 160, align: "right" },
         cell: (data) => (
-          <Text size="small" weight="regular" color="#475467">
+          <Text size="small" weight="regular" color="gray.600">
             {formatCost(data.row.original.totalCost, currency)}
           </Text>
         ),
@@ -316,20 +314,26 @@ const FlexpriceUsageBreakdown = ({ isOpen }: FlexpriceUsageBreakdownProps) => {
   return (
     <Stack gap="20px" pt="12px" pb="8px">
       <Stack direction="row" alignItems="center" gap="12px" flexWrap="wrap">
-        <div className="inline-flex self-start rounded-lg border border-[#D5D7DA] bg-white p-1">
+        <div className="inline-flex self-start rounded-lg border border-gray-300 bg-white p-1">
           {usageRangePresets.map(({ value, label }) => (
-            <button
+            <Button
               key={value}
-              type="button"
+              variant="text"
+              size="xsmall"
+              fontColor={preset === value ? colors.gray900 : colors.gray600}
               onClick={() => handlePresetChange(value)}
               aria-pressed={preset === value}
-              className={clsx(
-                "rounded-md px-3 py-1.5 text-sm font-medium",
-                preset === value ? "bg-[#F5F5F5] text-[#181D27]" : "text-[#535862] hover:text-[#181D27]"
-              )}
+              sx={{
+                borderRadius: "6px !important",
+                background: preset === value ? colors.gray100 : "none",
+                "&:hover": {
+                  color: `${colors.gray900} !important`,
+                  background: `${preset === value ? colors.gray100 : "none"} !important`,
+                },
+              }}
             >
               {label}
-            </button>
+            </Button>
           ))}
         </div>
         <DateTimePickerPopover
@@ -352,7 +356,7 @@ const FlexpriceUsageBreakdown = ({ isOpen }: FlexpriceUsageBreakdownProps) => {
             minWidth: "auto",
             height: "40px !important",
             marginTop: 0,
-            "& .MuiSelect-select": { fontSize: "14px", color: "#414651", fontWeight: "500" },
+            "& .MuiSelect-select": { fontSize: "14px", color: colors.gray700, fontWeight: "500" },
           }}
         >
           {FLEXPRICE_USAGE_GROUP_BY_OPTIONS.map(({ key, label }) => (
@@ -367,8 +371,8 @@ const FlexpriceUsageBreakdown = ({ isOpen }: FlexpriceUsageBreakdownProps) => {
         <LoadingSpinner />
       ) : error ? (
         <Stack gap="16px" alignItems="center" justifyContent="center" py="48px">
-          <Text size="medium" weight="medium" color="#535862">
-            {(axios.isAxiosError(error) && error.response?.data?.message) || "Failed to load usage. Please retry"}
+          <Text size="medium" weight="medium" color={colors.gray600}>
+            {getApiErrorMessage(error) || "Failed to load usage. Please retry"}
           </Text>
           <Button variant="contained" onClick={() => refetch()} disabled={isFetching}>
             Retry
@@ -376,25 +380,25 @@ const FlexpriceUsageBreakdown = ({ isOpen }: FlexpriceUsageBreakdownProps) => {
         </Stack>
       ) : (
         <Stack gap="20px" sx={{ opacity: isFetching ? 0.6 : 1, transition: "opacity 0.2s" }}>
-          <Card sx={{ alignSelf: "flex-start", minWidth: 280, boxShadow: "0px 1px 2px 0px #0A0D120D" }}>
-            <Text size="small" weight="medium" color="#535862">
+          <Card sx={{ alignSelf: "flex-start", minWidth: 280, boxShadow: "0px 1px 2px 0px rgba(10, 13, 18, 0.05)" }}>
+            <Text size="small" weight="medium" color={colors.gray600}>
               Total spend
             </Text>
-            <Text size="large" weight="semibold" color="#181D27" sx={{ fontSize: "28px", mt: "8px" }}>
+            <Text size="heading" weight="semibold" color={colors.gray900} sx={{ mt: "8px" }}>
               {formatCost(usage?.totalCost || 0, currency)}
             </Text>
           </Card>
 
-          <Card sx={{ boxShadow: "0px 1px 2px 0px #0A0D120D" }}>
-            <Text size="medium" weight="semibold" color="#181D27">
+          <Card sx={{ boxShadow: "0px 1px 2px 0px rgba(10, 13, 18, 0.05)" }}>
+            <Text size="medium" weight="semibold" color={colors.gray900}>
               Usage Trend
             </Text>
-            <Text size="xsmall" weight="regular" color="#535862" sx={{ mt: "2px", mb: "16px" }}>
+            <Text size="xsmall" weight="regular" color={colors.gray600} sx={{ mt: "2px", mb: "16px" }}>
               {rangeLabel}
             </Text>
             {chartData.length === 0 ? (
               <Stack alignItems="center" justifyContent="center" height="200px">
-                <Text size="medium" weight="medium" color="#535862">
+                <Text size="medium" weight="medium" color={colors.gray600}>
                   No usage in this period
                 </Text>
               </Stack>
@@ -407,13 +411,13 @@ const FlexpriceUsageBreakdown = ({ isOpen }: FlexpriceUsageBreakdownProps) => {
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(value) => dayjs.utc(value).format(xAxisFormat)}
-                    tick={{ fontSize: 12, fill: "#7E8299" }}
+                    tick={{ fontSize: 12, fill: colors.gray500 }}
                   />
                   <YAxis
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(value) => formatCost(value, currency)}
-                    tick={{ fontSize: 12, fill: "#7E8299" }}
+                    tick={{ fontSize: 12, fill: colors.gray500 }}
                     width={80}
                   />
                   <Tooltip

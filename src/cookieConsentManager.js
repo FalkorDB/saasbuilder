@@ -128,7 +128,6 @@ function addGoogleAnalytics() {
   document.head.appendChild(script);
 
   script.onload = () => {
-    console.info(`Google Tag Manager (${this.gtag}) installed.`);
     initializeGoogleAnalytics.call(this);
   };
 
@@ -196,8 +195,6 @@ function removeGoogleAnalyticsScriptsAndCookies() {
   // Clear GTM-related globals
   window.dataLayer = undefined;
   window.google_tag_manager = undefined;
-
-  console.info(`Google Tag Manager (${this.gtag}) scripts and cookies removed.`);
 }
 
 function addClarity() {
@@ -238,7 +235,6 @@ let hubSpotBootstrapLoaded = false;
 const isHubSpotSdkReady = () => hubSpotBootstrapLoaded && Boolean(window._hsq) && !Array.isArray(window._hsq);
 let hubSpotEnabled = false;
 
-const CREDENTIAL_ROUTE_REGEX = /^\/(change-password|reset-password|idp-auth|sign-in-with-idp)$/i;
 const CREDENTIAL_QUERY_KEYS = [
   "email",
   "token",

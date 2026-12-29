@@ -225,7 +225,7 @@ const InstanceDetailsPage = ({
     }
   }
   const componentName = Object.entries(resourceInstanceData.detailedNetworkTopology).filter(([_, v]) => {
-    return (v as any).clusterEndpoint && !(v as any).resourceName.startsWith("Omnistrate");
+    return v.clusterEndpoint && !v.resourceName.startsWith("Omnistrate");
   })?.[0]?.[0];
 
   const url = window.location.href;
@@ -298,11 +298,11 @@ const InstanceDetailsPage = ({
               disabledMessage="Instance must be running to connect"
               onClick={() =>
                 connectToInstance({
-                  host: (resourceInstanceData.detailedNetworkTopology[componentName] as any)?.clusterEndpoint,
-                  port: (resourceInstanceData.detailedNetworkTopology[componentName] as any).clusterPorts?.[0],
-                  username: (resourceInstanceData.resultParameters as any)?.falkordbUser,
+                  host: resourceInstanceData.detailedNetworkTopology[componentName]?.clusterEndpoint,
+                  port: resourceInstanceData.detailedNetworkTopology[componentName].clusterPorts?.[0],
+                  username: resourceInstanceData.resultParameters?.falkordbUser,
                   region: resourceInstanceData.region,
-                  tls: (resourceInstanceData.resultParameters as any)?.enableTLS,
+                  tls: resourceInstanceData.resultParameters?.enableTLS,
                 })
               }
             >
@@ -500,7 +500,7 @@ const InstanceDetailsPage = ({
           subscriptionId={subscription.id}
           status={resourceInstanceData.status!}
           roleType={subscription.roleType}
-          defaultUsername={(resourceInstanceData.resultParameters as any)?.falkordbUser}
+          defaultUsername={resourceInstanceData.resultParameters?.falkordbUser}
         />
       )}
       <InstanceDialogs
